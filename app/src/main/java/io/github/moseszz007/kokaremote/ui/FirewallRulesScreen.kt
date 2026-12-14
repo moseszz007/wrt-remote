@@ -54,6 +54,7 @@ import io.github.moseszz007.kokaremote.ui.components.KokaSwitch
 import io.github.moseszz007.kokaremote.ui.components.LabelValue
 import io.github.moseszz007.kokaremote.ui.components.LoadingState
 import io.github.moseszz007.kokaremote.ui.components.StatusPill
+import io.github.moseszz007.kokaremote.util.Validation
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -367,16 +368,4 @@ private fun RuleDialog(
 	)
 }
 
-private fun isValidPort(value: String): Boolean {
-	val v = value.trim()
-	if (v.isEmpty()) return true
-	val range = Regex("""(\d{1,5})-(\d{1,5})""")
-	val m = range.matchEntire(v)
-	if (m != null) {
-		val a = m.groupValues[1].toIntOrNull() ?: return false
-		val b = m.groupValues[2].toIntOrNull() ?: return false
-		return a in 1..65535 && b in 1..65535 && a <= b
-	}
-	val single = v.toIntOrNull() ?: return false
-	return single in 1..65535
-}
+private fun isValidPort(value: String): Boolean = Validation.isValidPortSpec(value)

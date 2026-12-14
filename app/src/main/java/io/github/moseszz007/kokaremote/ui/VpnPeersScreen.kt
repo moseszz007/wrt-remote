@@ -53,6 +53,7 @@ import io.github.moseszz007.kokaremote.ui.components.ErrorState
 import io.github.moseszz007.kokaremote.ui.components.KokaCard
 import io.github.moseszz007.kokaremote.ui.components.LabelValue
 import io.github.moseszz007.kokaremote.ui.components.LoadingState
+import io.github.moseszz007.kokaremote.util.Validation
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -391,7 +392,7 @@ private fun VpnPeerDialog(
 private fun shortKey(key: String): String {
 	val trimmed = key.trim()
 	if (trimmed.isEmpty()) return "—"
-	return if (trimmed.length <= 16) trimmed else trimmed.take(10) + "…" + trimmed.takeLast(6)
+	return Validation.abbreviateKey(trimmed)
 }
 
 private fun endpointLabel(host: String, port: String): String {

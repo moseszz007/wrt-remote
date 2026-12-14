@@ -52,6 +52,7 @@ import io.github.moseszz007.kokaremote.ui.components.KokaCard
 import io.github.moseszz007.kokaremote.ui.components.LabelValue
 import io.github.moseszz007.kokaremote.ui.components.LoadingState
 import io.github.moseszz007.kokaremote.ui.components.SectionTitle
+import io.github.moseszz007.kokaremote.util.Validation
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -310,10 +311,7 @@ private fun ReserveDialog(
 	)
 }
 
-private fun isValidWakeMac(mac: String): Boolean {
-	val clean = mac.replace(":", "").replace("-", "").replace(".", "").trim()
-	return clean.length == 12 && clean.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
-}
+private fun isValidWakeMac(mac: String): Boolean = Validation.normalizeMac(mac) != null
 
 private fun formatLeaseTime(seconds: Long): String {
 	if (seconds <= 0) return "истекла"

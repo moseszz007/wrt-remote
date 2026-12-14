@@ -2,7 +2,7 @@
 
 [![android](https://github.com/moseszz007/wrt-remote/actions/workflows/android.yml/badge.svg)](https://github.com/moseszz007/wrt-remote/actions/workflows/android.yml)
 
-**Скачать APK:** [WRT-Remote-0.21.0-debug.apk](https://github.com/moseszz007/wrt-remote/releases/download/v0.21.0/WRT-Remote-0.21.0-debug.apk)
+**Скачать APK:** [WRT-Remote-0.22.0.apk](https://github.com/moseszz007/wrt-remote/releases/download/v0.22.0/WRT-Remote-0.22.0.apk)
 
 Android-клиент для OpenWrt / LuCI в стиле темы **Koka**. Гибрид: нативные экраны
 на Jetpack Compose для ежедневных задач + WebView с LuCI для редких настроек.
@@ -125,7 +125,26 @@ CLI:
 
 ```sh
 ./gradlew assembleDebug
+./gradlew testDebugUnitTest
+./gradlew assembleRelease
 ```
+
+Release-сборка подписывается ключом, если рядом с `gradlew` лежит
+`keystore.properties` (в `.gitignore`):
+
+```properties
+storeFile=/путь/wrt-release.jks
+storePassword=...
+keyAlias=wrtremote
+keyPassword=...
+```
+
+В CI те же значения берутся из секретов репозитория (`KEYSTORE_BASE64`,
+`KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`); без них release-APK
+собирается неподписанным, а debug и тесты работают всегда.
+
+> Release-APK подписан отдельным ключом, поэтому поверх debug-сборки он
+> не установится: перед установкой удалите debug-версию.
 
 Gradle 8.9, AGP 8.7.3, Kotlin 2.0.21, Compose BOM 2024.12.01.
 
@@ -140,7 +159,7 @@ Gradle 8.9, AGP 8.7.3, Kotlin 2.0.21, Compose BOM 2024.12.01.
 
 ## Ограничения
 
-- Нет нативного редактора фаервола/DHCP/сложных маршрутов — только WebView.
+- Сложные вещи (зоны-исключения, расписания правил, диагностика пакетов) — в WebView.
 - Загрузка файлов через WebView (прошивка, пакеты) не настроена.
 - Команда обновления списков по умолчанию `/etc/init.d/zapret restart`;
   её можно изменить в профиле роутера.
@@ -162,4 +181,4 @@ Gradle 8.9, AGP 8.7.3, Kotlin 2.0.21, Compose BOM 2024.12.01.
 - Нативные экраны клиентов DHCP, логов, обновлений и статуса Zapret/dnsproxy.
 - Выбор пользователя с ограниченными ACL при добавлении роутера.
 - Material You / Koka-палитры, тёмная тема Koka 1:1 с веб-версией.
-- Скриншоты и CI-сборка APK в GitHub Actions.
+- Скриншоты и публикация APK из CI по тегу.

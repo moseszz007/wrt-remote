@@ -52,6 +52,7 @@ import io.github.moseszz007.kokaremote.ui.components.KokaCard
 import io.github.moseszz007.kokaremote.ui.components.KokaSwitch
 import io.github.moseszz007.kokaremote.ui.components.LabelValue
 import io.github.moseszz007.kokaremote.ui.components.LoadingState
+import io.github.moseszz007.kokaremote.util.Validation
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -224,7 +225,7 @@ private fun ZeroTierDialog(
 	var allowDns by remember(initial) { mutableStateOf(initial?.allowDns ?: false) }
 
 	val idTrimmed = id.trim()
-	val valid = idTrimmed.length == 16 && idTrimmed.all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }
+	val valid = Validation.isValidZeroTierId(idTrimmed)
 
 	AlertDialog(
 		onDismissRequest = onDismiss,

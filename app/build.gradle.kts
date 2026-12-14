@@ -1,9 +1,30 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
 	id("com.android.application")
 	id("org.jetbrains.kotlin.android")
 	id("org.jetbrains.kotlin.plugin.compose")
 	id("org.jetbrains.kotlin.plugin.serialization")
 }
+
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = Properties().apply {
+	if (keystorePropsFile.exists()) {
+		FileInputStream(keystorePropsFile).use { load(it) }
+	}
+}
+
+fun signingValue(prop: String, env: String): String? =
+	keystoreProps.getProperty(prop)?.takeIf { it.isNotBlank() }
+		?: System.getenv(env)?.takeIf { it.isNotBlank() }
+
+val releaseStoreFile = signingValue("storeFile", "KEYSTORE_FILE")?.let { file(it) }
+val releaseStorePassword = signingValue("storePassword", "KEYSTORE_PASSWORD")
+val releaseKeyAlias = signingValue("keyAlias", "KEY_ALIAS")
+val releaseKeyPassword = signingValue("keyPassword", "KEY_PASSWORD")
+val hasReleaseSigning = releaseStoreFile?.exists() == true &&
+	releaseStorePassword != null && releaseKeyAlias != null && releaseKeyPassword != null
 
 android {
 	namespace = "io.github.moseszz007.kokaremote"
@@ -13,15 +34,27 @@ android {
 		applicationId = "io.github.moseszz007.wrtremote"
 		minSdk = 26
 		targetSdk = 35
-		versionCode = 27
-		versionName = "0.21.0"
+		versionCode = 28
+		versionName = "0.22.0"
 
 		resourceConfigurations += listOf("ru", "en")
+	}
+
+	signingConfigs {
+		if (hasReleaseSigning) {
+			create("release") {
+				storeFile = releaseStoreFile
+				storePassword = releaseStorePassword
+				keyAlias = releaseKeyAlias
+				keyPassword = releaseKeyPassword
+			}
+		}
 	}
 
 	buildTypes {
 		release {
 			isMinifyEnabled = false
+			signingConfig = if (hasReleaseSigning) signingConfigs.getByName("release") else null
 			proguardFiles(
 				getDefaultProguardFile("proguard-android-optimize.txt"),
 				"proguard-rules.pro"
@@ -75,6 +108,8 @@ dependencies {
 
 	implementation("com.squareup.okhttp3:okhttp:4.12.0")
 	implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+
+	testImplementation("junit:junit:4.13.2")
 
 	debugImplementation("androidx.compose.ui:ui-tooling")
 }
