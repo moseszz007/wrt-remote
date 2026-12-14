@@ -47,6 +47,8 @@ import io.github.moseszz007.kokaremote.data.ZapretModule
 import io.github.moseszz007.kokaremote.data.ZAPRET_NFQWS_ID
 import io.github.moseszz007.kokaremote.data.ZapretProfilesState
 import io.github.moseszz007.kokaremote.data.ZapretStatus
+import io.github.moseszz007.kokaremote.data.SteerDevices
+import io.github.moseszz007.kokaremote.data.SteerDiagnostics
 import io.github.moseszz007.kokaremote.data.ZapretSteerState
 import io.github.moseszz007.kokaremote.data.ZapretTelegramState
 import io.github.moseszz007.kokaremote.data.ZapretTestStatus
@@ -122,6 +124,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 	val zapretMonitorBusy = MutableStateFlow(false)
 	val zapretSteer = MutableStateFlow<ZapretSteerState?>(null)
 	val zapretSteerBusy = MutableStateFlow(false)
+	val steerDiag = MutableStateFlow<UiState<SteerDiagnostics>>(UiState.Idle)
+	val steerDevices = MutableStateFlow<UiState<SteerDevices>>(UiState.Idle)
+	val steerExtraBusy = MutableStateFlow(false)
 	val dnsProxy = MutableStateFlow<DnsProxyConfig?>(null)
 	val dnsProxyBusy = MutableStateFlow(false)
 	val interfaceConfig = MutableStateFlow<IfaceConfig?>(null)
@@ -187,6 +192,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		zapretMaintenance.value = null
 		zapretMonitor.value = null
 		zapretSteer.value = null
+		steerDiag.value = UiState.Idle
+		steerDevices.value = UiState.Idle
 		dnsProxy.value = null
 		interfaceConfig.value = null
 		wifi.value = UiState.Idle
@@ -263,6 +270,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		zapretMaintenance.value = null
 		zapretMonitor.value = null
 		zapretSteer.value = null
+		steerDiag.value = UiState.Idle
+		steerDevices.value = UiState.Idle
 		dnsProxy.value = null
 		interfaceConfig.value = null
 		wifi.value = UiState.Idle
@@ -319,6 +328,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		zapretMaintenance.value = null
 		zapretMonitor.value = null
 		zapretSteer.value = null
+		steerDiag.value = UiState.Idle
+		steerDevices.value = UiState.Idle
 		dnsProxy.value = null
 		interfaceConfig.value = null
 		wifi.value = UiState.Idle
@@ -1012,6 +1023,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 				handleError(e)
 			} finally {
 				zapretSteerBusy.value = false
+			}
+		}
+	}
+
+	fun refreshSteerDiagnostics() {
+		load(steerDiag) { repo.steerDiagnostics(it) ?: throw IllegalStateException("Steer не отвечает") }
+	}
+
+	fun refreshSteerDevices() {
+		load(steerDevices) { repo.steerDevices(it) ?: throw IllegalStateException("Steer не отвечает") }
+	}
+
+	fun saveSteerDevices(devices: List<String>) {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			steerExtraBusy.value = true
+			try {
+				repo.setSteerDevices(profile, devices)
+				messages.emit("Список устройств Steer сохранён")
+				refreshSteerDevices()
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				steerExtraBusy.value = false
 			}
 		}
 	}

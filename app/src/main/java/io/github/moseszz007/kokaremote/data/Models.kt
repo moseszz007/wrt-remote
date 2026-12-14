@@ -404,6 +404,22 @@ data class ZapretSteerState(
 	val nopqMode: String?
 )
 
+data class SteerCheck(val level: String, val what: String, val why: String, val tip: String)
+data class SteerCheckGroup(val title: String, val checks: List<SteerCheck>)
+data class SteerDiagnostics(val groups: List<SteerCheckGroup>, val human: List<String>)
+data class SteerDevice(
+	val dev: String,
+	val net: String,
+	val zone: String,
+	val label: String,
+	val auto: Boolean,
+	val on: Boolean,
+	val out: Boolean,
+	val wan: Boolean,
+	val up: Boolean
+)
+data class SteerDevices(val max: Int, val items: List<SteerDevice>)
+
 data class DnsProxyProfile(
 	val section: String,
 	val label: String

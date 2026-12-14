@@ -1,7 +1,9 @@
 package io.github.moseszz007.kokaremote.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -10,8 +12,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Refresh
@@ -34,12 +38,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.moseszz007.kokaremote.data.SteerCheck
+import io.github.moseszz007.kokaremote.data.SteerCheckGroup
+import io.github.moseszz007.kokaremote.data.SteerDevice
+import io.github.moseszz007.kokaremote.data.SteerDevices
+import io.github.moseszz007.kokaremote.data.SteerDiagnostics
+import io.github.moseszz007.kokaremote.data.UiState
 import io.github.moseszz007.kokaremote.data.ZapretSteerState
 import io.github.moseszz007.kokaremote.ui.components.ConfirmDialog
 import io.github.moseszz007.kokaremote.ui.components.KokaCard
+import io.github.moseszz007.kokaremote.ui.components.KokaSwitch
 import io.github.moseszz007.kokaremote.ui.components.LabelValue
 import io.github.moseszz007.kokaremote.ui.components.LoadingState
 import io.github.moseszz007.kokaremote.ui.components.SectionTitle
@@ -57,10 +70,15 @@ private data class SteerConfirm(
 fun ZapretSteerScreen(vm: MainViewModel, onBack: () -> Unit) {
 	val state by vm.zapretSteer.collectAsStateWithLifecycle()
 	val busy by vm.zapretSteerBusy.collectAsStateWithLifecycle()
+	val diag by vm.steerDiag.collectAsStateWithLifecycle()
+	val devices by vm.steerDevices.collectAsStateWithLifecycle()
+	val extraBusy by vm.steerExtraBusy.collectAsStateWithLifecycle()
 	var confirm by remember { mutableStateOf<SteerConfirm?>(null) }
 
 	LaunchedEffect(Unit) {
 		if (vm.zapretSteer.value == null) vm.refreshZapretSteer()
+		if (vm.steerDiag.value is UiState.Idle) vm.refreshSteerDiagnostics()
+		if (vm.steerDevices.value is UiState.Idle) vm.refreshSteerDevices()
 	}
 
 	Scaffold(
@@ -183,9 +201,25 @@ fun ZapretSteerScreen(vm: MainViewModel, onBack: () -> Unit) {
 				}
 
 				item {
+					SteerDiagnosticsCard(
+						state = diag,
+						busy = busy || extraBusy,
+						onRefresh = { vm.refreshSteerDiagnostics() }
+					)
+				}
+
+				item {
+					SteerDevicesCard(
+						state = devices,
+						busy = busy || extraBusy,
+						onRefresh = { vm.refreshSteerDevices() },
+						onSave = { vm.saveSteerDevices(it) }
+					)
+				}
+
+				item {
 					Text(
-						"Секции, выбор сервисов и устройств, подписки VPN и диагностика " +
-							"пока остаются в LuCI.",
+						"Секции, подписки VPN и расширенная настройка Steer пока остаются в LuCI.",
 						style = MaterialTheme.typography.bodySmall,
 						color = MaterialTheme.colorScheme.onSurfaceVariant
 					)
@@ -379,5 +413,230 @@ private fun SteerChoice(
 				)
 			}
 		}
+	}
+}
+
+@Composable
+private fun SteerDiagnosticsCard(
+	state: UiState<SteerDiagnostics>,
+	busy: Boolean,
+	onRefresh: () -> Unit
+) {
+	KokaCard {
+		Row(verticalAlignment = Alignment.CenterVertically) {
+			SectionTitle("Диагностика Steer", modifier = Modifier.weight(1f))
+			TextButton(onClick = onRefresh, enabled = !busy) {
+				Text("Обновить")
+			}
+		}
+		when (state) {
+			UiState.Idle, UiState.Loading -> {
+				Row(verticalAlignment = Alignment.CenterVertically) {
+					CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+					Spacer(Modifier.width(8.dp))
+					Text("Загрузка…", style = MaterialTheme.typography.bodySmall)
+				}
+			}
+			is UiState.Error -> {
+				Text(
+					state.message,
+					style = MaterialTheme.typography.bodySmall,
+					color = MaterialTheme.colorScheme.error
+				)
+			}
+			is UiState.Data -> {
+				val data = state.value
+				if (data.groups.isEmpty()) {
+					Text(
+						"Нет данных диагностики",
+						style = MaterialTheme.typography.bodySmall,
+						color = MaterialTheme.colorScheme.onSurfaceVariant
+					)
+				}
+				data.groups.forEach { group ->
+					SteerDiagGroup(group)
+				}
+				if (data.human.isNotEmpty()) {
+					Spacer(Modifier.size(6.dp))
+					Text(
+						"Итог",
+						style = MaterialTheme.typography.bodyMedium
+					)
+					data.human.forEach { line ->
+						Text(
+							line,
+							style = MaterialTheme.typography.bodySmall,
+							color = MaterialTheme.colorScheme.onSurfaceVariant
+						)
+					}
+				}
+			}
+		}
+	}
+}
+
+@Composable
+private fun SteerDiagGroup(group: SteerCheckGroup) {
+	Spacer(Modifier.size(8.dp))
+	Text(group.title, style = MaterialTheme.typography.bodyMedium)
+	Spacer(Modifier.size(4.dp))
+	group.checks.forEach { check ->
+		SteerCheckRow(check)
+	}
+}
+
+@Composable
+private fun SteerCheckRow(check: SteerCheck) {
+	val color = when (check.level.lowercase()) {
+		"ok" -> Color(0xFF4CAF50)
+		"warn", "warning" -> Color(0xFFFFA000)
+		"bad", "error", "fail" -> Color(0xFFE53935)
+		else -> MaterialTheme.colorScheme.outline
+	}
+	Row(
+		modifier = Modifier
+			.fillMaxWidth()
+			.padding(vertical = 4.dp),
+		verticalAlignment = Alignment.Top
+	) {
+		Box(
+			modifier = Modifier
+				.padding(top = 5.dp)
+				.size(10.dp)
+				.clip(CircleShape)
+				.background(color)
+		)
+		Spacer(Modifier.width(8.dp))
+		Column(modifier = Modifier.weight(1f)) {
+			Text(check.what, style = MaterialTheme.typography.bodySmall)
+			val detail = listOfNotNull(check.why?.takeIf { it.isNotBlank() }, check.tip?.takeIf { it.isNotBlank() })
+				.joinToString(" · ")
+			if (detail.isNotBlank()) {
+				Text(
+					detail,
+					style = MaterialTheme.typography.labelSmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant
+				)
+			}
+		}
+	}
+}
+
+@Composable
+private fun SteerDevicesCard(
+	state: UiState<SteerDevices>,
+	busy: Boolean,
+	onRefresh: () -> Unit,
+	onSave: (List<String>) -> Unit
+) {
+	KokaCard {
+		Row(verticalAlignment = Alignment.CenterVertically) {
+			SectionTitle("Сети и устройства", modifier = Modifier.weight(1f))
+			TextButton(onClick = onRefresh, enabled = !busy) {
+				Text("Обновить")
+			}
+		}
+		when (state) {
+			UiState.Idle, UiState.Loading -> {
+				Row(verticalAlignment = Alignment.CenterVertically) {
+					CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+					Spacer(Modifier.width(8.dp))
+					Text("Загрузка…", style = MaterialTheme.typography.bodySmall)
+				}
+			}
+			is UiState.Error -> {
+				Text(
+					state.message,
+					style = MaterialTheme.typography.bodySmall,
+					color = MaterialTheme.colorScheme.error
+				)
+			}
+			is UiState.Data -> {
+				val data = state.value
+				if (data.items.isEmpty()) {
+					Text(
+						"Устройства не найдены",
+						style = MaterialTheme.typography.bodySmall,
+						color = MaterialTheme.colorScheme.onSurfaceVariant
+					)
+				} else {
+					Text(
+						"Максимум: ${data.max}",
+						style = MaterialTheme.typography.bodySmall,
+						color = MaterialTheme.colorScheme.onSurfaceVariant
+					)
+					Spacer(Modifier.size(4.dp))
+					data.items.forEach { item ->
+						SteerDeviceRow(
+							item = item,
+							busy = busy,
+							onToggle = { enabled ->
+								val selected = data.items.mapNotNull { dev ->
+									val on = if (dev.dev == item.dev) enabled else dev.on
+									if (on && !dev.auto) dev.dev else null
+								}
+								onSave(selected)
+							}
+						)
+					}
+				}
+			}
+		}
+	}
+}
+
+@Composable
+private fun SteerDeviceRow(
+	item: SteerDevice,
+	busy: Boolean,
+	onToggle: (Boolean) -> Unit
+) {
+	Row(
+		modifier = Modifier
+			.fillMaxWidth()
+			.padding(vertical = 6.dp),
+		verticalAlignment = Alignment.CenterVertically
+	) {
+		Column(modifier = Modifier.weight(1f)) {
+			Row(verticalAlignment = Alignment.CenterVertically) {
+				Text(
+					item.label.ifBlank { item.dev },
+					style = MaterialTheme.typography.bodyMedium
+				)
+				if (item.wan) {
+					Spacer(Modifier.width(6.dp))
+					Text(
+						"WAN",
+						style = MaterialTheme.typography.labelSmall,
+						color = MaterialTheme.colorScheme.tertiary
+					)
+				}
+				if (item.auto) {
+					Spacer(Modifier.width(6.dp))
+					Text(
+						"домашняя",
+						style = MaterialTheme.typography.labelSmall,
+						color = MaterialTheme.colorScheme.primary
+					)
+				}
+			}
+			val meta = listOfNotNull(
+				item.dev.takeIf { it.isNotBlank() && it != item.label },
+				item.net?.takeIf { it.isNotBlank() },
+				item.zone?.takeIf { it.isNotBlank() }
+			).joinToString(" · ")
+			if (meta.isNotBlank()) {
+				Text(
+					meta,
+					style = MaterialTheme.typography.bodySmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant
+				)
+			}
+		}
+		KokaSwitch(
+			checked = item.on || item.auto,
+			onCheckedChange = { if (!busy && !item.auto) onToggle(it) },
+			enabled = !busy && !item.auto
+		)
 	}
 }

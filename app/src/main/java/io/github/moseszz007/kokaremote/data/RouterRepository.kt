@@ -1206,6 +1206,73 @@ class RouterRepository(
 		return parseJobRef(result)
 	}
 
+	suspend fun steerDiagnostics(profile: RouterProfile): SteerDiagnostics? {
+		return runCatching {
+			val c = client(profile)
+			val checkall = c.ubus("zapret-manager", "steer_action", buildJsonObject {
+				put("action", "checkall")
+				put("mode", "")
+			}).jsonObject
+			val groups = checkall["groups"]?.jsonArray?.mapNotNull { gEl ->
+				val g = gEl as? JsonObject ?: return@mapNotNull null
+				val title = g.str("title") ?: ""
+				val checks = g["items"]?.jsonArray?.mapNotNull { iEl ->
+					val i = iEl as? JsonObject ?: return@mapNotNull null
+					SteerCheck(
+						level = i.str("v") ?: "",
+						what = i.str("what") ?: "",
+						why = i.str("why") ?: "",
+						tip = i.str("tip") ?: ""
+					)
+				}.orEmpty()
+				SteerCheckGroup(title = title, checks = checks)
+			}.orEmpty()
+
+			val human = runCatching {
+				val diag = c.ubus("zapret-manager", "steer_action", buildJsonObject {
+					put("action", "diag")
+					put("mode", "")
+				}).jsonObject
+				diag["human"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull }.orEmpty()
+			}.getOrDefault(emptyList())
+
+			SteerDiagnostics(groups = groups, human = human)
+		}.getOrNull()
+	}
+
+	suspend fun steerDevices(profile: RouterProfile): SteerDevices? {
+		return runCatching {
+			val data = client(profile).ubus("zapret-manager", "steer_action", buildJsonObject {
+				put("action", "lan_list")
+				put("mode", "")
+			}).jsonObject
+			val max = data["max"]?.jsonPrimitive?.intOrNull ?: 0
+			val items = data["items"]?.jsonArray?.mapNotNull { el ->
+				val o = el as? JsonObject ?: return@mapNotNull null
+				val dev = o.str("dev") ?: return@mapNotNull null
+				SteerDevice(
+					dev = dev,
+					net = o.str("net") ?: "",
+					zone = o.str("zone") ?: "",
+					label = o.str("label") ?: dev,
+					auto = o.bool("auto") == true,
+					on = o.bool("on") == true,
+					out = o.bool("out") == true,
+					wan = o.bool("wan") == true,
+					up = o.bool("up") == true
+				)
+			}.orEmpty()
+			SteerDevices(max = max, items = items)
+		}.getOrNull()
+	}
+
+	suspend fun setSteerDevices(profile: RouterProfile, devices: List<String>) {
+		client(profile).ubus("zapret-manager", "steer_action", buildJsonObject {
+			put("action", "lan_set")
+			put("mode", devices.joinToString(" "))
+		})
+	}
+
 	suspend fun dnsProxy(profile: RouterProfile): DnsProxyConfig? {
 		val c = client(profile)
 		val values = runCatching { uciSectionMap(c, "dnsproxy") }.getOrDefault(emptyMap())
