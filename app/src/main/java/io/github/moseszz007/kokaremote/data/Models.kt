@@ -513,6 +513,26 @@ data class FirewallRedirectConfig(
 	val enabled: Boolean
 )
 
+data class NetworkRoute(
+	val section: String,
+	val target: String,
+	val netmask: String,
+	val gateway: String,
+	val iface: String,
+	val metric: String,
+	val enabled: Boolean
+)
+
+data class NetworkRouteConfig(
+	val section: String?,
+	val target: String,
+	val netmask: String,
+	val gateway: String,
+	val iface: String,
+	val metric: String,
+	val enabled: Boolean
+)
+
 const val ZAPRET_NFQWS_ID = "__nfqws"
 
 data class ExecResult(

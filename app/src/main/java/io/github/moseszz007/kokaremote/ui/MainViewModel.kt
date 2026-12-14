@@ -12,6 +12,8 @@ import io.github.moseszz007.kokaremote.data.DhcpLease
 import io.github.moseszz007.kokaremote.data.DnsProxyConfig
 import io.github.moseszz007.kokaremote.data.FirewallRedirect
 import io.github.moseszz007.kokaremote.data.FirewallRedirectConfig
+import io.github.moseszz007.kokaremote.data.NetworkRoute
+import io.github.moseszz007.kokaremote.data.NetworkRouteConfig
 import io.github.moseszz007.kokaremote.data.IfaceConfig
 import io.github.moseszz007.kokaremote.data.IfaceInfo
 import io.github.moseszz007.kokaremote.data.LogEntry
@@ -75,6 +77,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 	val dhcp = MutableStateFlow<UiState<List<DhcpLease>>>(UiState.Idle)
 	val firewall = MutableStateFlow<UiState<List<FirewallRedirect>>>(UiState.Idle)
 	val firewallBusy = MutableStateFlow(false)
+	val routes = MutableStateFlow<UiState<List<NetworkRoute>>>(UiState.Idle)
+	val routesBusy = MutableStateFlow(false)
 	val logs = MutableStateFlow<UiState<List<LogEntry>>>(UiState.Idle)
 	val zapret = MutableStateFlow<ZapretStatus?>(null)
 	val zapretBusy = MutableStateFlow(false)
@@ -140,6 +144,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		clients.value = UiState.Idle
 		dhcp.value = UiState.Idle
 		firewall.value = UiState.Idle
+		routes.value = UiState.Idle
 		logs.value = UiState.Idle
 		zapret.value = null
 		zapretCheck.value = null
@@ -208,6 +213,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 			clients.value = UiState.Idle
 			dhcp.value = UiState.Idle
 			firewall.value = UiState.Idle
+			routes.value = UiState.Idle
 			logs.value = UiState.Idle
 			zapret.value = null
 		zapretCheck.value = null
@@ -256,6 +262,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 			clients.value = UiState.Idle
 			dhcp.value = UiState.Idle
 			firewall.value = UiState.Idle
+			routes.value = UiState.Idle
 			logs.value = UiState.Idle
 			zapret.value = null
 		zapretCheck.value = null
@@ -304,6 +311,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
 	fun refreshFirewall() {
 		load(firewall) { repo.firewallRedirects(it) }
+	}
+
+	fun refreshRoutes() {
+		load(routes) { repo.networkRoutes(it) }
 	}
 
 	fun refreshLogs(silent: Boolean = false) {
@@ -1091,6 +1102,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 				handleError(e)
 			} finally {
 				firewallBusy.value = false
+			}
+		}
+	}
+
+	fun saveNetworkRoute(config: NetworkRouteConfig) {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			routesBusy.value = true
+			try {
+				repo.saveNetworkRoute(profile, config)
+				messages.emit(if (config.section == null) "Маршрут добавлен" else "Маршрут сохранён")
+				refreshRoutes()
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				routesBusy.value = false
+			}
+		}
+	}
+
+	fun deleteNetworkRoute(section: String) {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			routesBusy.value = true
+			try {
+				repo.deleteNetworkRoute(profile, section)
+				messages.emit("Маршрут удалён")
+				refreshRoutes()
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				routesBusy.value = false
 			}
 		}
 	}

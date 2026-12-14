@@ -1644,6 +1644,67 @@ class RouterRepository(
 		}
 	}
 
+	suspend fun networkRoutes(profile: RouterProfile): List<NetworkRoute> {
+		val c = client(profile)
+		return uciSectionMap(c, "network")
+			.mapNotNull { (key, obj) ->
+				if (obj.str(".type") != "route") return@mapNotNull null
+				val target = obj.str("target") ?: "0.0.0.0"
+				val netmask = obj.str("netmask") ?: "255.255.255.0"
+				val gateway = obj.str("gateway").orEmpty()
+				val iface = obj.str("interface").orEmpty()
+				val metric = obj.str("metric").orEmpty()
+				if (gateway.isBlank() && iface.isBlank()) return@mapNotNull null
+				val section = obj.str(".name") ?: key
+				NetworkRoute(
+					section = section,
+					target = target,
+					netmask = netmask,
+					gateway = gateway,
+					iface = iface,
+					metric = metric,
+					enabled = obj.str("disabled") != "1"
+				)
+			}
+			.sortedBy { it.target }
+	}
+
+	suspend fun saveNetworkRoute(profile: RouterProfile, config: NetworkRouteConfig) {
+		val c = client(profile)
+		val section = config.section ?: runCatching {
+			c.ubus("uci", "add", buildJsonObject {
+				put("config", "network")
+				put("type", "route")
+			}).jsonObject.str("section")
+		}.getOrNull()
+			?: throw IOException("Роутер не вернул секцию для маршрута")
+
+		c.ubus("uci", "set", buildJsonObject {
+			put("config", "network")
+			put("section", section)
+			put("values", buildJsonObject {
+				put("target", config.target)
+				put("netmask", config.netmask)
+				put("gateway", config.gateway)
+				put("interface", config.iface)
+				put("metric", config.metric)
+				put("disabled", if (config.enabled) "0" else "1")
+			})
+		})
+		c.ubus("uci", "commit", buildJsonObject { put("config", "network") })
+		reloadNetwork(c)
+	}
+
+	suspend fun deleteNetworkRoute(profile: RouterProfile, section: String) {
+		val c = client(profile)
+		c.ubus("uci", "delete", buildJsonObject {
+			put("config", "network")
+			put("section", section)
+		})
+		c.ubus("uci", "commit", buildJsonObject { put("config", "network") })
+		reloadNetwork(c)
+	}
+
 
 
 	private fun parseVersions(data: JsonObject): ZapretVersionState =
