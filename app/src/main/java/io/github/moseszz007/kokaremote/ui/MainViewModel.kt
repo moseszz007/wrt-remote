@@ -13,6 +13,10 @@ import io.github.moseszz007.kokaremote.data.DhcpLease
 import io.github.moseszz007.kokaremote.data.DnsProxyConfig
 import io.github.moseszz007.kokaremote.data.FirewallRedirect
 import io.github.moseszz007.kokaremote.data.FirewallRedirectConfig
+import io.github.moseszz007.kokaremote.data.FirewallRule
+import io.github.moseszz007.kokaremote.data.FirewallRuleConfig
+import io.github.moseszz007.kokaremote.data.FirewallZone
+import io.github.moseszz007.kokaremote.data.FirewallZoneConfig
 import io.github.moseszz007.kokaremote.data.NetworkRoute
 import io.github.moseszz007.kokaremote.data.NetworkRouteConfig
 import io.github.moseszz007.kokaremote.data.IfaceConfig
@@ -78,6 +82,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 	val dhcp = MutableStateFlow<UiState<List<DhcpLease>>>(UiState.Idle)
 	val firewall = MutableStateFlow<UiState<List<FirewallRedirect>>>(UiState.Idle)
 	val firewallBusy = MutableStateFlow(false)
+	val zones = MutableStateFlow<UiState<List<FirewallZone>>>(UiState.Idle)
+	val zonesBusy = MutableStateFlow(false)
+	val rules = MutableStateFlow<UiState<List<FirewallRule>>>(UiState.Idle)
+	val rulesBusy = MutableStateFlow(false)
 	val routes = MutableStateFlow<UiState<List<NetworkRoute>>>(UiState.Idle)
 	val routesBusy = MutableStateFlow(false)
 	val logs = MutableStateFlow<UiState<List<LogEntry>>>(UiState.Idle)
@@ -145,6 +153,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		clients.value = UiState.Idle
 		dhcp.value = UiState.Idle
 		firewall.value = UiState.Idle
+		zones.value = UiState.Idle
+		rules.value = UiState.Idle
 		routes.value = UiState.Idle
 		logs.value = UiState.Idle
 		zapret.value = null
@@ -214,6 +224,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 			clients.value = UiState.Idle
 			dhcp.value = UiState.Idle
 			firewall.value = UiState.Idle
+			zones.value = UiState.Idle
+			rules.value = UiState.Idle
 			routes.value = UiState.Idle
 			logs.value = UiState.Idle
 			zapret.value = null
@@ -263,6 +275,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 			clients.value = UiState.Idle
 			dhcp.value = UiState.Idle
 			firewall.value = UiState.Idle
+			zones.value = UiState.Idle
+			rules.value = UiState.Idle
 			routes.value = UiState.Idle
 			logs.value = UiState.Idle
 			zapret.value = null
@@ -319,6 +333,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
 	fun refreshFirewall() {
 		load(firewall) { repo.firewallRedirects(it) }
+	}
+
+	fun refreshZones() {
+		load(zones) { repo.firewallZones(it) }
+	}
+
+	fun refreshRules() {
+		load(rules) { repo.firewallRules(it) }
 	}
 
 	fun refreshRoutes() {
@@ -1110,6 +1132,70 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 				handleError(e)
 			} finally {
 				firewallBusy.value = false
+			}
+		}
+	}
+
+	fun saveFirewallZone(config: FirewallZoneConfig) {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			zonesBusy.value = true
+			try {
+				repo.saveFirewallZone(profile, config)
+				messages.emit(if (config.section == null) "Зона добавлена" else "Зона сохранена")
+				refreshZones()
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				zonesBusy.value = false
+			}
+		}
+	}
+
+	fun deleteFirewallZone(section: String) {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			zonesBusy.value = true
+			try {
+				repo.deleteFirewallZone(profile, section)
+				messages.emit("Зона удалена")
+				refreshZones()
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				zonesBusy.value = false
+			}
+		}
+	}
+
+	fun saveFirewallRule(config: FirewallRuleConfig) {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			rulesBusy.value = true
+			try {
+				repo.saveFirewallRule(profile, config)
+				messages.emit(if (config.section == null) "Правило добавлено" else "Правило сохранено")
+				refreshRules()
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				rulesBusy.value = false
+			}
+		}
+	}
+
+	fun deleteFirewallRule(section: String) {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			rulesBusy.value = true
+			try {
+				repo.deleteFirewallRule(profile, section)
+				messages.emit("Правило удалено")
+				refreshRules()
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				rulesBusy.value = false
 			}
 		}
 	}

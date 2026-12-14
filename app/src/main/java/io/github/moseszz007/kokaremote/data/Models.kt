@@ -513,6 +513,52 @@ data class FirewallRedirectConfig(
 	val enabled: Boolean
 )
 
+data class FirewallZone(
+	val section: String,
+	val name: String,
+	val network: List<String>,
+	val input: String,
+	val output: String,
+	val forward: String,
+	val masq: Boolean,
+	val mtuFix: Boolean
+)
+
+data class FirewallZoneConfig(
+	val section: String?,
+	val name: String,
+	val network: String,      // через пробел/запятую
+	val input: String,
+	val output: String,
+	val forward: String,
+	val masq: Boolean,
+	val mtuFix: Boolean
+)
+
+data class FirewallRule(
+	val section: String,
+	val name: String,
+	val src: String,
+	val dest: String,
+	val proto: String,
+	val srcPort: String,
+	val destPort: String,
+	val target: String,
+	val enabled: Boolean
+)
+
+data class FirewallRuleConfig(
+	val section: String?,
+	val name: String,
+	val src: String,
+	val dest: String,
+	val proto: String,
+	val srcPort: String,
+	val destPort: String,
+	val target: String,
+	val enabled: Boolean
+)
+
 data class NetworkRoute(
 	val section: String,
 	val target: String,

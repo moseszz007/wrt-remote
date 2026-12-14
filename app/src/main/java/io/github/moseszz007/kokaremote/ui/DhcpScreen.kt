@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Devices
+import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -122,7 +123,8 @@ fun DhcpScreen(vm: MainViewModel, onBack: () -> Unit) {
 							LeaseCard(
 								lease = lease,
 								onReserve = { edit = lease },
-								onRemove = { removing = lease }
+								onRemove = { removing = lease },
+								onWake = { vm.wakeClient(it) }
 							)
 						}
 					}
@@ -176,7 +178,14 @@ fun DhcpScreen(vm: MainViewModel, onBack: () -> Unit) {
 }
 
 @Composable
-private fun LeaseCard(lease: DhcpLease, onReserve: () -> Unit, onRemove: () -> Unit) {
+private fun LeaseCard(
+	lease: DhcpLease,
+	onReserve: () -> Unit,
+	onRemove: () -> Unit,
+	onWake: (String) -> Unit
+) {
+	val canWake = !lease.isStatic && isValidWakeMac(lease.mac)
+
 	KokaCard {
 		Row(verticalAlignment = Alignment.CenterVertically) {
 			Icon(
@@ -200,6 +209,17 @@ private fun LeaseCard(lease: DhcpLease, onReserve: () -> Unit, onRemove: () -> U
 					),
 					color = MaterialTheme.colorScheme.onSurfaceVariant
 				)
+			}
+			if (canWake) {
+				IconButton(onClick = { onWake(lease.mac) }, modifier = Modifier.size(32.dp)) {
+					Icon(
+						Icons.Outlined.PowerSettingsNew,
+						contentDescription = "Разбудить по WoL",
+						tint = MaterialTheme.colorScheme.primary,
+						modifier = Modifier.size(18.dp)
+					)
+				}
+				Spacer(Modifier.width(4.dp))
 			}
 			Text(
 				if (lease.isStatic) "резерв" else "аренда",
@@ -288,6 +308,11 @@ private fun ReserveDialog(
 			TextButton(onClick = onDismiss) { Text("Отмена") }
 		}
 	)
+}
+
+private fun isValidWakeMac(mac: String): Boolean {
+	val clean = mac.replace(":", "").replace("-", "").replace(".", "").trim()
+	return clean.length == 12 && clean.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
 }
 
 private fun formatLeaseTime(seconds: Long): String {

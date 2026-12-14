@@ -1635,6 +1635,139 @@ class RouterRepository(
 		reloadFirewall(c)
 	}
 
+	suspend fun firewallZones(profile: RouterProfile): List<FirewallZone> {
+		val c = client(profile)
+		return uciSectionMap(c, "firewall")
+			.mapNotNull { (key, obj) ->
+				if (obj.str(".type") != "zone") return@mapNotNull null
+				val section = obj.str(".name") ?: key
+				val name = obj.str("name") ?: section
+				val network = when (val el = obj["network"]) {
+					is JsonArray -> el.mapNotNull { it.jsonPrimitive.contentOrNull?.trim() }
+						.filter { it.isNotEmpty() }
+					null, is JsonNull -> emptyList()
+					else -> el.jsonPrimitive.contentOrNull.orEmpty()
+						.split(Regex("[,\\s]+"))
+						.filter { it.isNotBlank() }
+				}
+				FirewallZone(
+					section = section,
+					name = name,
+					network = network,
+					input = obj.str("input") ?: "REJECT",
+					output = obj.str("output") ?: "ACCEPT",
+					forward = obj.str("forward") ?: "REJECT",
+					masq = obj.str("masq") == "1",
+					mtuFix = obj.str("mtu_fix") == "1"
+				)
+			}
+			.sortedBy { it.name.lowercase() }
+	}
+
+	suspend fun saveFirewallZone(profile: RouterProfile, config: FirewallZoneConfig) {
+		val c = client(profile)
+		val section = config.section ?: runCatching {
+			c.ubus("uci", "add", buildJsonObject {
+				put("config", "firewall")
+				put("type", "zone")
+			}).jsonObject.str("section")
+		}.getOrNull()
+			?: throw IOException("Роутер не вернул секцию для зоны firewall")
+
+		c.ubus("uci", "set", buildJsonObject {
+			put("config", "firewall")
+			put("section", section)
+			put("values", buildJsonObject {
+				put("name", config.name)
+				put("input", config.input)
+				put("output", config.output)
+				put("forward", config.forward)
+				put("masq", if (config.masq) "1" else "0")
+				put("mtu_fix", if (config.mtuFix) "1" else "0")
+				putJsonArray("network") {
+					config.network.split(Regex("[,\\s]+"))
+						.filter { it.isNotBlank() }
+						.forEach { add(JsonPrimitive(it)) }
+				}
+			})
+		})
+		c.ubus("uci", "commit", buildJsonObject { put("config", "firewall") })
+		reloadFirewall(c)
+	}
+
+	suspend fun deleteFirewallZone(profile: RouterProfile, section: String) {
+		val c = client(profile)
+		c.ubus("uci", "delete", buildJsonObject {
+			put("config", "firewall")
+			put("section", section)
+		})
+		c.ubus("uci", "commit", buildJsonObject { put("config", "firewall") })
+		reloadFirewall(c)
+	}
+
+	suspend fun firewallRules(profile: RouterProfile): List<FirewallRule> {
+		val c = client(profile)
+		return uciSectionMap(c, "firewall")
+			.mapNotNull { (key, obj) ->
+				if (obj.str(".type") != "rule") return@mapNotNull null
+				val src = obj.str("src").orEmpty()
+				val dest = obj.str("dest").orEmpty()
+				val proto = obj.str("proto").orEmpty()
+				if (src.isBlank() && dest.isBlank() && proto.isBlank()) return@mapNotNull null
+				val section = obj.str(".name") ?: key
+				FirewallRule(
+					section = section,
+					name = obj.str("name").orEmpty(),
+					src = src,
+					dest = dest,
+					proto = proto,
+					srcPort = obj.str("src_port").orEmpty(),
+					destPort = obj.str("dest_port").orEmpty(),
+					target = obj.str("target") ?: "ACCEPT",
+					enabled = obj.str("enabled") != "0"
+				)
+			}
+			.sortedBy { it.name.lowercase() }
+	}
+
+	suspend fun saveFirewallRule(profile: RouterProfile, config: FirewallRuleConfig) {
+		val c = client(profile)
+		val section = config.section ?: runCatching {
+			c.ubus("uci", "add", buildJsonObject {
+				put("config", "firewall")
+				put("type", "rule")
+			}).jsonObject.str("section")
+		}.getOrNull()
+			?: throw IOException("Роутер не вернул секцию для правила firewall")
+
+		c.ubus("uci", "set", buildJsonObject {
+			put("config", "firewall")
+			put("section", section)
+			put("values", buildJsonObject {
+				put("name", config.name)
+				put("src", config.src)
+				put("dest", config.dest)
+				put("proto", config.proto)
+				put("src_port", config.srcPort)
+				put("dest_port", config.destPort)
+				put("target", config.target)
+				put("enabled", if (config.enabled) "1" else "0")
+			})
+		})
+		c.ubus("uci", "commit", buildJsonObject { put("config", "firewall") })
+		reloadFirewall(c)
+	}
+
+	suspend fun deleteFirewallRule(profile: RouterProfile, section: String) {
+		val c = client(profile)
+		c.ubus("uci", "delete", buildJsonObject {
+			put("config", "firewall")
+			put("section", section)
+		})
+		c.ubus("uci", "commit", buildJsonObject { put("config", "firewall") })
+		reloadFirewall(c)
+	}
+
 	private suspend fun reloadFirewall(c: LuciClient) {
 		runCatching {
 			c.ubus("luci", "setInitAction", buildJsonObject {

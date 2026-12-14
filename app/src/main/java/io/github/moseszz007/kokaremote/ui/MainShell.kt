@@ -32,6 +32,8 @@ import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.NetworkCheck
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Router
+import androidx.compose.material.icons.outlined.Rule
+import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Tune
@@ -87,6 +89,8 @@ fun MainShell(
 	var showDiagnostics by remember { mutableStateOf(false) }
 	var showDhcp by remember { mutableStateOf(false) }
 	var showFirewall by remember { mutableStateOf(false) }
+	var showZones by remember { mutableStateOf(false) }
+	var showRules by remember { mutableStateOf(false) }
 	var showRoutes by remember { mutableStateOf(false) }
 	var showLogs by remember { mutableStateOf(false) }
 	var showZapret by remember { mutableStateOf(false) }
@@ -135,6 +139,16 @@ fun MainShell(
 
 	if (showFirewall) {
 		FirewallScreen(vm = vm, onBack = { showFirewall = false })
+		return
+	}
+
+	if (showZones) {
+		FirewallZonesScreen(vm = vm, onBack = { showZones = false })
+		return
+	}
+
+	if (showRules) {
+		FirewallRulesScreen(vm = vm, onBack = { showRules = false })
 		return
 	}
 
@@ -316,6 +330,8 @@ fun MainShell(
 					onDiagnostics = { showDiagnostics = true },
 					onDhcp = { showDhcp = true },
 					onFirewall = { showFirewall = true },
+					onZones = { showZones = true },
+					onRules = { showRules = true },
 					onRoutes = { showRoutes = true },
 					onLogs = { showLogs = true },
 					onZapret = { showZapret = true },
@@ -375,6 +391,8 @@ private fun MoreScreen(
 	onDiagnostics: () -> Unit,
 	onDhcp: () -> Unit,
 	onFirewall: () -> Unit,
+	onZones: () -> Unit,
+	onRules: () -> Unit,
 	onRoutes: () -> Unit,
 	onLogs: () -> Unit,
 	onZapret: () -> Unit,
@@ -399,6 +417,8 @@ private fun MoreScreen(
 		MoreRow("Диагностика", "Wi-Fi, задержка, WAN и параметры системы", Icons.Outlined.NetworkCheck, onDiagnostics)
 		MoreRow("DHCP и резервы", "Аренды и закрепление IP за MAC", Icons.Outlined.Devices, onDhcp)
 		MoreRow("Проброс портов", "Правила DNAT: внешний порт → устройство", Icons.Outlined.AltRoute, onFirewall)
+		MoreRow("Зоны firewall", "Зоны, input/output, masq", Icons.Outlined.Security, onZones)
+		MoreRow("Правила firewall", "Разрешить/запретить трафик", Icons.Outlined.Rule, onRules)
 		MoreRow("Маршруты", "Статические маршруты network.route", Icons.Outlined.CallSplit, onRoutes)
 		MoreRow("Журнал событий", "Системный лог роутера", Icons.Outlined.Article, onLogs)
 		MoreRow("Настройки приложения", "Биометрия, тема, оформление", Icons.Outlined.Settings, onSettings)

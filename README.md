@@ -2,7 +2,7 @@
 
 [![android](https://github.com/moseszz007/wrt-remote/actions/workflows/android.yml/badge.svg)](https://github.com/moseszz007/wrt-remote/actions/workflows/android.yml)
 
-**Скачать APK:** [WRT-Remote-0.18.0-debug.apk](https://github.com/moseszz007/wrt-remote/releases/download/v0.18.0/WRT-Remote-0.18.0-debug.apk)
+**Скачать APK:** [WRT-Remote-0.19.0-debug.apk](https://github.com/moseszz007/wrt-remote/releases/download/v0.19.0/WRT-Remote-0.19.0-debug.apk)
 
 Android-клиент для OpenWrt / LuCI в стиле темы **Koka**. Гибрид: нативные экраны
 на Jetpack Compose для ежедневных задач + WebView с LuCI для редких настроек.
@@ -59,10 +59,12 @@ Android-клиент для OpenWrt / LuCI в стиле темы **Koka**. Ги
   firewall с форвардингом в WAN.
 - **Проброс портов (DNAT)**: список правил, добавление/редактирование/удаление,
   внешний порт → IP:порт, зоны src/dest, протокол tcp/udp, вкл/выкл.
+- **Зоны и правила firewall**: зоны (сети, input/output/forward, masq, MSS fix)
+  и traffic rules (src/dest, proto, порты, ACCEPT/REJECT/DROP, вкл/выкл).
 - **Маршруты**: статические `network.route` — цель/маска, шлюз, интерфейс,
   метрика и включение; добавление, редактирование и удаление.
-- **Wake-on-LAN**: кнопка «Разбудить» в списке клиентов отправляет magic packet
-  на MAC (broadcast, порты 9 и 7).
+- **Wake-on-LAN**: кнопка «Разбудить» в списке клиентов и DHCP-аренд отправляет
+  magic packet на MAC (broadcast, порты 9 и 7).
 - Службы: все из `service list`, статус, **запуск/остановка/перезапуск**, поиск
   (через `luci.setInitAction`, с фолбэком на `/etc/init.d/<name>`).
 - Дашборд в стиле Koka: градиентный hero, цветные плитки метрик, сводка служб.
