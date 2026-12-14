@@ -19,6 +19,11 @@ import io.github.moseszz007.kokaremote.data.FirewallZone
 import io.github.moseszz007.kokaremote.data.FirewallZoneConfig
 import io.github.moseszz007.kokaremote.data.NetworkRoute
 import io.github.moseszz007.kokaremote.data.NetworkRouteConfig
+import io.github.moseszz007.kokaremote.data.VpnInterface
+import io.github.moseszz007.kokaremote.data.VpnPeer
+import io.github.moseszz007.kokaremote.data.VpnPeerConfig
+import io.github.moseszz007.kokaremote.data.ZeroTierNetwork
+import io.github.moseszz007.kokaremote.data.ZeroTierNetworkConfig
 import io.github.moseszz007.kokaremote.data.IfaceConfig
 import io.github.moseszz007.kokaremote.data.IfaceInfo
 import io.github.moseszz007.kokaremote.data.LogEntry
@@ -88,6 +93,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 	val rulesBusy = MutableStateFlow(false)
 	val routes = MutableStateFlow<UiState<List<NetworkRoute>>>(UiState.Idle)
 	val routesBusy = MutableStateFlow(false)
+	val vpnIfaces = MutableStateFlow<UiState<List<VpnInterface>>>(UiState.Idle)
+	val vpnPeers = MutableStateFlow<UiState<List<VpnPeer>>>(UiState.Idle)
+	val vpnBusy = MutableStateFlow(false)
+	val ztNetworks = MutableStateFlow<UiState<List<ZeroTierNetwork>>>(UiState.Idle)
+	val ztBusy = MutableStateFlow(false)
 	val logs = MutableStateFlow<UiState<List<LogEntry>>>(UiState.Idle)
 	val zapret = MutableStateFlow<ZapretStatus?>(null)
 	val zapretBusy = MutableStateFlow(false)
@@ -156,6 +166,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		zones.value = UiState.Idle
 		rules.value = UiState.Idle
 		routes.value = UiState.Idle
+		vpnIfaces.value = UiState.Idle
+		vpnPeers.value = UiState.Idle
+		vpnBusy.value = false
+		ztNetworks.value = UiState.Idle
+		ztBusy.value = false
 		logs.value = UiState.Idle
 		zapret.value = null
 		zapretCheck.value = null
@@ -227,6 +242,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 			zones.value = UiState.Idle
 			rules.value = UiState.Idle
 			routes.value = UiState.Idle
+			vpnIfaces.value = UiState.Idle
+			vpnPeers.value = UiState.Idle
+			vpnBusy.value = false
+			ztNetworks.value = UiState.Idle
+			ztBusy.value = false
 			logs.value = UiState.Idle
 			zapret.value = null
 		zapretCheck.value = null
@@ -278,6 +298,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 			zones.value = UiState.Idle
 			rules.value = UiState.Idle
 			routes.value = UiState.Idle
+			vpnIfaces.value = UiState.Idle
+			vpnPeers.value = UiState.Idle
+			vpnBusy.value = false
+			ztNetworks.value = UiState.Idle
+			ztBusy.value = false
 			logs.value = UiState.Idle
 			zapret.value = null
 		zapretCheck.value = null
@@ -345,6 +370,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
 	fun refreshRoutes() {
 		load(routes) { repo.networkRoutes(it) }
+	}
+
+	fun refreshVpnInterfaces() {
+		load(vpnIfaces) { repo.vpnInterfaces(it) }
+	}
+
+	fun loadVpnPeers(iface: String, proto: String) {
+		val profile = activeProfile() ?: run {
+			vpnPeers.value = UiState.Error("Сначала выберите роутер")
+			return
+		}
+		viewModelScope.launch {
+			vpnPeers.value = UiState.Loading
+			try {
+				vpnPeers.value = UiState.Data(repo.vpnPeers(profile, iface, proto))
+			} catch (e: SessionExpiredException) {
+				vpnPeers.value = UiState.Error("Сессия истекла — войдите заново")
+				sessionExpired.emit(Unit)
+			} catch (e: Exception) {
+				vpnPeers.value = UiState.Error(e.userMessage())
+			}
+		}
+	}
+
+	fun refreshZeroTier() {
+		load(ztNetworks) { repo.zerotierNetworks(it) }
 	}
 
 	fun refreshLogs(silent: Boolean = false) {
@@ -1228,6 +1279,70 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 				handleError(e)
 			} finally {
 				routesBusy.value = false
+			}
+		}
+	}
+
+	fun saveVpnPeer(config: VpnPeerConfig) {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			vpnBusy.value = true
+			try {
+				repo.saveVpnPeer(profile, config)
+				messages.emit(if (config.section == null) "Пир добавлен" else "Пир сохранён")
+				loadVpnPeers(config.iface, config.proto)
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				vpnBusy.value = false
+			}
+		}
+	}
+
+	fun deleteVpnPeer(section: String, iface: String, proto: String) {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			vpnBusy.value = true
+			try {
+				repo.deleteVpnPeer(profile, section)
+				messages.emit("Пир удалён")
+				loadVpnPeers(iface, proto)
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				vpnBusy.value = false
+			}
+		}
+	}
+
+	fun saveZeroTierNetwork(config: ZeroTierNetworkConfig) {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			ztBusy.value = true
+			try {
+				repo.saveZeroTierNetwork(profile, config)
+				messages.emit(if (config.section == null) "Сеть ZeroTier добавлена" else "Сеть ZeroTier сохранена")
+				refreshZeroTier()
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				ztBusy.value = false
+			}
+		}
+	}
+
+	fun deleteZeroTierNetwork(section: String) {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			ztBusy.value = true
+			try {
+				repo.deleteZeroTierNetwork(profile, section)
+				messages.emit("Сеть ZeroTier удалена")
+				refreshZeroTier()
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				ztBusy.value = false
 			}
 		}
 	}

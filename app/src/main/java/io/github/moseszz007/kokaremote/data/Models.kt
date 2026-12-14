@@ -579,6 +579,26 @@ data class NetworkRouteConfig(
 	val enabled: Boolean
 )
 
+data class VpnInterface(val section: String, val proto: String)
+data class VpnPeer(
+	val section: String, val iface: String, val proto: String, val description: String,
+	val publicKey: String, val endpointHost: String, val endpointPort: String,
+	val allowedIps: String, val keepalive: String, val presharedKey: String
+)
+data class VpnPeerConfig(
+	val section: String?, val iface: String, val proto: String, val description: String,
+	val publicKey: String, val endpointHost: String, val endpointPort: String,
+	val allowedIps: String, val keepalive: String, val presharedKey: String
+)
+data class ZeroTierNetwork(
+	val section: String, val name: String, val id: String,
+	val allowManaged: Boolean, val allowGlobal: Boolean, val allowDefault: Boolean, val allowDns: Boolean
+)
+data class ZeroTierNetworkConfig(
+	val section: String?, val name: String, val id: String,
+	val allowManaged: Boolean, val allowGlobal: Boolean, val allowDefault: Boolean, val allowDns: Boolean
+)
+
 const val ZAPRET_NFQWS_ID = "__nfqws"
 
 data class ExecResult(

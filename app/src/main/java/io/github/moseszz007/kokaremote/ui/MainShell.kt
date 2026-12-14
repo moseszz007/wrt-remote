@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Logout
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.VpnKey
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -92,6 +94,8 @@ fun MainShell(
 	var showZones by remember { mutableStateOf(false) }
 	var showRules by remember { mutableStateOf(false) }
 	var showRoutes by remember { mutableStateOf(false) }
+	var showVpnPeers by remember { mutableStateOf(false) }
+	var showZeroTier by remember { mutableStateOf(false) }
 	var showLogs by remember { mutableStateOf(false) }
 	var showZapret by remember { mutableStateOf(false) }
 	var showZapretProfiles by remember { mutableStateOf(false) }
@@ -154,6 +158,16 @@ fun MainShell(
 
 	if (showRoutes) {
 		RoutesScreen(vm = vm, onBack = { showRoutes = false })
+		return
+	}
+
+	if (showVpnPeers) {
+		VpnPeersScreen(vm = vm, onBack = { showVpnPeers = false })
+		return
+	}
+
+	if (showZeroTier) {
+		ZeroTierScreen(vm = vm, onBack = { showZeroTier = false })
 		return
 	}
 
@@ -333,6 +347,8 @@ fun MainShell(
 					onZones = { showZones = true },
 					onRules = { showRules = true },
 					onRoutes = { showRoutes = true },
+					onVpnPeers = { showVpnPeers = true },
+					onZeroTier = { showZeroTier = true },
 					onLogs = { showLogs = true },
 					onZapret = { showZapret = true },
 					onDnsProxy = { showDnsProxy = true },
@@ -394,6 +410,8 @@ private fun MoreScreen(
 	onZones: () -> Unit,
 	onRules: () -> Unit,
 	onRoutes: () -> Unit,
+	onVpnPeers: () -> Unit,
+	onZeroTier: () -> Unit,
 	onLogs: () -> Unit,
 	onZapret: () -> Unit,
 	onDnsProxy: () -> Unit,
@@ -420,6 +438,8 @@ private fun MoreScreen(
 		MoreRow("Зоны firewall", "Зоны, input/output, masq", Icons.Outlined.Security, onZones)
 		MoreRow("Правила firewall", "Разрешить/запретить трафик", Icons.Outlined.Rule, onRules)
 		MoreRow("Маршруты", "Статические маршруты network.route", Icons.Outlined.CallSplit, onRoutes)
+		MoreRow("VPN-пиры", "AmneziaWG/WireGuard: пиры и endpoint", Icons.Outlined.VpnKey, onVpnPeers)
+		MoreRow("ZeroTier", "Сети ZeroTier: join/leave, allow_*", Icons.Outlined.Hub, onZeroTier)
 		MoreRow("Журнал событий", "Системный лог роутера", Icons.Outlined.Article, onLogs)
 		MoreRow("Настройки приложения", "Биометрия, тема, оформление", Icons.Outlined.Settings, onSettings)
 		MoreRow("Сменить роутер", "Вернуться к списку устройств", Icons.Outlined.SwapHoriz, onSwitch)

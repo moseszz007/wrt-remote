@@ -2,7 +2,7 @@
 
 [![android](https://github.com/moseszz007/wrt-remote/actions/workflows/android.yml/badge.svg)](https://github.com/moseszz007/wrt-remote/actions/workflows/android.yml)
 
-**Скачать APK:** [WRT-Remote-0.19.0-debug.apk](https://github.com/moseszz007/wrt-remote/releases/download/v0.19.0/WRT-Remote-0.19.0-debug.apk)
+**Скачать APK:** [WRT-Remote-0.20.0-debug.apk](https://github.com/moseszz007/wrt-remote/releases/download/v0.20.0/WRT-Remote-0.20.0-debug.apk)
 
 Android-клиент для OpenWrt / LuCI в стиле темы **Koka**. Гибрид: нативные экраны
 на Jetpack Compose для ежедневных задач + WebView с LuCI для редких настроек.
@@ -61,6 +61,10 @@ Android-клиент для OpenWrt / LuCI в стиле темы **Koka**. Ги
   внешний порт → IP:порт, зоны src/dest, протокол tcp/udp, вкл/выкл.
 - **Зоны и правила firewall**: зоны (сети, input/output/forward, masq, MSS fix)
   и traffic rules (src/dest, proto, порты, ACCEPT/REJECT/DROP, вкл/выкл).
+- **VPN-пиры**: AmneziaWG/WireGuard — public key, endpoint, allowed IPs,
+  keepalive, preshared key; добавление, правка и удаление пиров.
+- **ZeroTier**: список сетей, добавление по 16-hex ID, allow_managed/global/
+  default/dns, удаление.
 - **Маршруты**: статические `network.route` — цель/маска, шлюз, интерфейс,
   метрика и включение; добавление, редактирование и удаление.
 - **Wake-on-LAN**: кнопка «Разбудить» в списке клиентов и DHCP-аренд отправляет

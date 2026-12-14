@@ -1838,6 +1838,156 @@ class RouterRepository(
 		reloadNetwork(c)
 	}
 
+	suspend fun vpnInterfaces(profile: RouterProfile): List<VpnInterface> {
+		val c = client(profile)
+		return uciSectionMap(c, "network")
+			.mapNotNull { (key, obj) ->
+				if (obj.str(".type") != "interface") return@mapNotNull null
+				val proto = obj.str("proto") ?: return@mapNotNull null
+				if (proto !in listOf("amneziawg", "wireguard")) return@mapNotNull null
+				val section = obj.str(".name") ?: key
+				VpnInterface(section = section, proto = proto)
+			}
+	}
+
+	suspend fun vpnPeers(profile: RouterProfile, iface: String, proto: String): List<VpnPeer> {
+		val c = client(profile)
+		val type = "${proto}_${iface}"
+		return uciSectionMap(c, "network")
+			.mapNotNull { (key, obj) ->
+				if (obj.str(".type") != type) return@mapNotNull null
+				val section = obj.str(".name") ?: key
+				val allowedIps = when (val el = obj["allowed_ips"]) {
+					is JsonArray -> el.mapNotNull { it.jsonPrimitive.contentOrNull?.trim() }
+						.filter { it.isNotEmpty() }
+						.joinToString(" ")
+					null, is JsonNull -> ""
+					else -> el.jsonPrimitive.contentOrNull.orEmpty()
+				}
+				VpnPeer(
+					section = section,
+					iface = iface,
+					proto = proto,
+					description = obj.str("description").orEmpty(),
+					publicKey = obj.str("public_key").orEmpty(),
+					endpointHost = obj.str("endpoint_host").orEmpty(),
+					endpointPort = obj.str("endpoint_port").orEmpty(),
+					allowedIps = allowedIps,
+					keepalive = obj.str("persistent_keepalive").orEmpty(),
+					presharedKey = obj.str("preshared_key").orEmpty()
+				)
+			}
+			.sortedBy { it.description.lowercase() }
+	}
+
+	suspend fun saveVpnPeer(profile: RouterProfile, config: VpnPeerConfig) {
+		val c = client(profile)
+		val type = "${config.proto}_${config.iface}"
+		val section = config.section ?: runCatching {
+			c.ubus("uci", "add", buildJsonObject {
+				put("config", "network")
+				put("type", type)
+			}).jsonObject.str("section")
+		}.getOrNull()
+			?: throw IOException("Роутер не вернул секцию для VPN peer")
+
+		c.ubus("uci", "set", buildJsonObject {
+			put("config", "network")
+			put("section", section)
+			put("values", buildJsonObject {
+				put("description", config.description)
+				put("public_key", config.publicKey)
+				put("endpoint_host", config.endpointHost)
+				put("endpoint_port", config.endpointPort)
+				putJsonArray("allowed_ips") {
+					config.allowedIps.split(Regex("[,\\s]+"))
+						.filter { it.isNotBlank() }
+						.forEach { add(JsonPrimitive(it)) }
+				}
+				put("persistent_keepalive", config.keepalive)
+				if (config.presharedKey.isNotEmpty()) put("preshared_key", config.presharedKey)
+				put("route_allowed_ips", "0")
+			})
+		})
+		c.ubus("uci", "commit", buildJsonObject { put("config", "network") })
+		reloadNetwork(c)
+	}
+
+	suspend fun deleteVpnPeer(profile: RouterProfile, section: String) {
+		val c = client(profile)
+		c.ubus("uci", "delete", buildJsonObject {
+			put("config", "network")
+			put("section", section)
+		})
+		c.ubus("uci", "commit", buildJsonObject { put("config", "network") })
+		reloadNetwork(c)
+	}
+
+	suspend fun zerotierNetworks(profile: RouterProfile): List<ZeroTierNetwork> {
+		val c = client(profile)
+		return uciSectionMap(c, "zerotier")
+			.mapNotNull { (key, obj) ->
+				if (obj.str(".type") != "network") return@mapNotNull null
+				val section = obj.str(".name") ?: key
+				val id = obj.str("id").orEmpty()
+				val name = obj.str("name") ?: ("ZT " + id.take(8))
+				ZeroTierNetwork(
+					section = section,
+					name = name,
+					id = id,
+					allowManaged = obj.str("allow_managed") == "1",
+					allowGlobal = obj.str("allow_global") == "1",
+					allowDefault = obj.str("allow_default") == "1",
+					allowDns = obj.str("allow_dns") == "1"
+				)
+			}
+	}
+
+	suspend fun saveZeroTierNetwork(profile: RouterProfile, config: ZeroTierNetworkConfig) {
+		val c = client(profile)
+		val section = config.section ?: runCatching {
+			c.ubus("uci", "add", buildJsonObject {
+				put("config", "zerotier")
+				put("type", "network")
+			}).jsonObject.str("section")
+		}.getOrNull()
+			?: throw IOException("Роутер не вернул секцию для ZeroTier сети")
+
+		c.ubus("uci", "set", buildJsonObject {
+			put("config", "zerotier")
+			put("section", section)
+			put("values", buildJsonObject {
+				put("id", config.id)
+				put("name", config.name)
+				put("allow_managed", if (config.allowManaged) "1" else "0")
+				put("allow_global", if (config.allowGlobal) "1" else "0")
+				put("allow_default", if (config.allowDefault) "1" else "0")
+				put("allow_dns", if (config.allowDns) "1" else "0")
+			})
+		})
+		c.ubus("uci", "commit", buildJsonObject { put("config", "zerotier") })
+		reloadZeroTier(c)
+	}
+
+	suspend fun deleteZeroTierNetwork(profile: RouterProfile, section: String) {
+		val c = client(profile)
+		c.ubus("uci", "delete", buildJsonObject {
+			put("config", "zerotier")
+			put("section", section)
+		})
+		c.ubus("uci", "commit", buildJsonObject { put("config", "zerotier") })
+		reloadZeroTier(c)
+	}
+
+	private suspend fun reloadZeroTier(c: LuciClient) {
+		runCatching {
+			c.ubus("luci", "setInitAction", buildJsonObject {
+				put("name", "zerotier")
+				put("action", "reload")
+			})
+		}
+	}
+
 
 
 	private fun parseVersions(data: JsonObject): ZapretVersionState =
