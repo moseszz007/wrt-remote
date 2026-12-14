@@ -146,6 +146,17 @@ keyPassword=...
 > Release-APK подписан отдельным ключом, поэтому поверх debug-сборки он
 > не установится: перед установкой удалите debug-версию.
 
+На Windows путь с кириллицей (`Проект по умолчанию`) ломает test worker:
+`testDebugUnitTest` падает с `ClassNotFoundException`. Запускайте тесты из
+ASCII-пути, например через junction:
+
+```bat
+mklink /J C:\wrt-test "C:\Users\user\Documents\Проект по умолчанию\wrt-remote"
+cd C:\wrt-test && gradlew.bat testDebugUnitTest
+```
+
+В CI (Ubuntu) тесты идут штатно.
+
 Gradle 8.9, AGP 8.7.3, Kotlin 2.0.21, Compose BOM 2024.12.01.
 
 ## Подключение к роутеру
