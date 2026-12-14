@@ -1573,6 +1573,77 @@ class RouterRepository(
 		reloadWireless(c)
 	}
 
+	suspend fun firewallRedirects(profile: RouterProfile): List<FirewallRedirect> {
+		val c = client(profile)
+		return uciSectionMap(c, "firewall")
+			.mapNotNull { (key, obj) ->
+				if (obj.str(".type") != "redirect") return@mapNotNull null
+				val srcDport = obj.str("src_dport") ?: return@mapNotNull null
+				val destIp = obj.str("dest_ip") ?: return@mapNotNull null
+				val section = obj.str(".name") ?: key
+				FirewallRedirect(
+					section = section,
+					name = obj.str("name").orEmpty(),
+					src = obj.str("src").orEmpty(),
+					dest = obj.str("dest").orEmpty(),
+					srcDport = srcDport,
+					destIp = destIp,
+					destPort = obj.str("dest_port").orEmpty(),
+					proto = obj.str("proto").orEmpty(),
+					enabled = obj.str("enabled") != "0"
+				)
+			}
+			.sortedBy { it.name.lowercase() }
+	}
+
+	suspend fun saveFirewallRedirect(profile: RouterProfile, config: FirewallRedirectConfig) {
+		val c = client(profile)
+		val section = config.section ?: runCatching {
+			c.ubus("uci", "add", buildJsonObject {
+				put("config", "firewall")
+				put("type", "redirect")
+			}).jsonObject.str("section")
+		}.getOrNull()
+			?: throw IOException("Роутер не вернул секцию для правила перенаправления")
+
+		c.ubus("uci", "set", buildJsonObject {
+			put("config", "firewall")
+			put("section", section)
+			put("values", buildJsonObject {
+				put("name", config.name)
+				put("src", config.src)
+				put("dest", config.dest)
+				put("src_dport", config.srcDport)
+				put("dest_ip", config.destIp)
+				put("dest_port", config.destPort)
+				put("proto", config.proto)
+				put("enabled", if (config.enabled) "1" else "0")
+				put("target", "DNAT")
+			})
+		})
+		c.ubus("uci", "commit", buildJsonObject { put("config", "firewall") })
+		reloadFirewall(c)
+	}
+
+	suspend fun deleteFirewallRedirect(profile: RouterProfile, section: String) {
+		val c = client(profile)
+		c.ubus("uci", "delete", buildJsonObject {
+			put("config", "firewall")
+			put("section", section)
+		})
+		c.ubus("uci", "commit", buildJsonObject { put("config", "firewall") })
+		reloadFirewall(c)
+	}
+
+	private suspend fun reloadFirewall(c: LuciClient) {
+		runCatching {
+			c.ubus("luci", "setInitAction", buildJsonObject {
+				put("name", "firewall")
+				put("action", "reload")
+			})
+		}
+	}
+
 
 
 	private fun parseVersions(data: JsonObject): ZapretVersionState =

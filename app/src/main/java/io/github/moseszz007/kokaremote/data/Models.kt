@@ -489,6 +489,30 @@ data class WifiNetworkConfig(
 	val guest: Boolean
 )
 
+data class FirewallRedirect(
+	val section: String,
+	val name: String,
+	val src: String,
+	val dest: String,
+	val srcDport: String,
+	val destIp: String,
+	val destPort: String,
+	val proto: String,
+	val enabled: Boolean
+)
+
+data class FirewallRedirectConfig(
+	val section: String?,
+	val name: String,
+	val src: String,
+	val dest: String,
+	val srcDport: String,
+	val destIp: String,
+	val destPort: String,
+	val proto: String,
+	val enabled: Boolean
+)
+
 const val ZAPRET_NFQWS_ID = "__nfqws"
 
 data class ExecResult(

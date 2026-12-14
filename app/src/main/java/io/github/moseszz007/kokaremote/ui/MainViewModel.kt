@@ -10,6 +10,8 @@ import io.github.moseszz007.kokaremote.data.Dashboard
 import io.github.moseszz007.kokaremote.data.ClientInfo
 import io.github.moseszz007.kokaremote.data.DhcpLease
 import io.github.moseszz007.kokaremote.data.DnsProxyConfig
+import io.github.moseszz007.kokaremote.data.FirewallRedirect
+import io.github.moseszz007.kokaremote.data.FirewallRedirectConfig
 import io.github.moseszz007.kokaremote.data.IfaceConfig
 import io.github.moseszz007.kokaremote.data.IfaceInfo
 import io.github.moseszz007.kokaremote.data.LogEntry
@@ -71,6 +73,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 	val services = MutableStateFlow<UiState<List<ServiceInfo>>>(UiState.Idle)
 	val clients = MutableStateFlow<UiState<List<ClientInfo>>>(UiState.Idle)
 	val dhcp = MutableStateFlow<UiState<List<DhcpLease>>>(UiState.Idle)
+	val firewall = MutableStateFlow<UiState<List<FirewallRedirect>>>(UiState.Idle)
+	val firewallBusy = MutableStateFlow(false)
 	val logs = MutableStateFlow<UiState<List<LogEntry>>>(UiState.Idle)
 	val zapret = MutableStateFlow<ZapretStatus?>(null)
 	val zapretBusy = MutableStateFlow(false)
@@ -135,6 +139,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		services.value = UiState.Idle
 		clients.value = UiState.Idle
 		dhcp.value = UiState.Idle
+		firewall.value = UiState.Idle
 		logs.value = UiState.Idle
 		zapret.value = null
 		zapretCheck.value = null
@@ -202,6 +207,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 			services.value = UiState.Idle
 			clients.value = UiState.Idle
 			dhcp.value = UiState.Idle
+			firewall.value = UiState.Idle
 			logs.value = UiState.Idle
 			zapret.value = null
 		zapretCheck.value = null
@@ -249,6 +255,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 			services.value = UiState.Idle
 			clients.value = UiState.Idle
 			dhcp.value = UiState.Idle
+			firewall.value = UiState.Idle
 			logs.value = UiState.Idle
 			zapret.value = null
 		zapretCheck.value = null
@@ -293,6 +300,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
 	fun refreshDhcp() {
 		load(dhcp) { repo.dhcpLeases(it) }
+	}
+
+	fun refreshFirewall() {
+		load(firewall) { repo.firewallRedirects(it) }
 	}
 
 	fun refreshLogs(silent: Boolean = false) {
@@ -1048,6 +1059,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 				refreshDhcp()
 			} catch (e: Exception) {
 				handleError(e)
+			}
+		}
+	}
+
+	fun saveFirewallRedirect(config: FirewallRedirectConfig) {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			firewallBusy.value = true
+			try {
+				repo.saveFirewallRedirect(profile, config)
+				messages.emit(if (config.section == null) "Правило добавлено" else "Правило сохранено")
+				refreshFirewall()
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				firewallBusy.value = false
+			}
+		}
+	}
+
+	fun deleteFirewallRedirect(section: String) {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			firewallBusy.value = true
+			try {
+				repo.deleteFirewallRedirect(profile, section)
+				messages.emit("Правило удалено")
+				refreshFirewall()
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				firewallBusy.value = false
 			}
 		}
 	}

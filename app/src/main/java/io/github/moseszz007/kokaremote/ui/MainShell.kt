@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AltRoute
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Article
 import androidx.compose.material.icons.outlined.Bolt
@@ -84,6 +85,7 @@ fun MainShell(
 	var showSettings by remember { mutableStateOf(false) }
 	var showDiagnostics by remember { mutableStateOf(false) }
 	var showDhcp by remember { mutableStateOf(false) }
+	var showFirewall by remember { mutableStateOf(false) }
 	var showLogs by remember { mutableStateOf(false) }
 	var showZapret by remember { mutableStateOf(false) }
 	var showZapretProfiles by remember { mutableStateOf(false) }
@@ -126,6 +128,11 @@ fun MainShell(
 
 	if (showDhcp) {
 		DhcpScreen(vm = vm, onBack = { showDhcp = false })
+		return
+	}
+
+	if (showFirewall) {
+		FirewallScreen(vm = vm, onBack = { showFirewall = false })
 		return
 	}
 
@@ -301,6 +308,7 @@ fun MainShell(
 					onWeb = { showWeb = true },
 					onDiagnostics = { showDiagnostics = true },
 					onDhcp = { showDhcp = true },
+					onFirewall = { showFirewall = true },
 					onLogs = { showLogs = true },
 					onZapret = { showZapret = true },
 					onDnsProxy = { showDnsProxy = true },
@@ -358,6 +366,7 @@ private fun MoreScreen(
 	onWeb: () -> Unit,
 	onDiagnostics: () -> Unit,
 	onDhcp: () -> Unit,
+	onFirewall: () -> Unit,
 	onLogs: () -> Unit,
 	onZapret: () -> Unit,
 	onDnsProxy: () -> Unit,
@@ -380,6 +389,7 @@ private fun MoreScreen(
 		MoreRow("DNSProxy", "DNS over HTTPS, upstream и кэш", Icons.Outlined.Dns, onDnsProxy)
 		MoreRow("Диагностика", "Wi-Fi, задержка, WAN и параметры системы", Icons.Outlined.NetworkCheck, onDiagnostics)
 		MoreRow("DHCP и резервы", "Аренды и закрепление IP за MAC", Icons.Outlined.Devices, onDhcp)
+		MoreRow("Проброс портов", "Правила DNAT: внешний порт → устройство", Icons.Outlined.AltRoute, onFirewall)
 		MoreRow("Журнал событий", "Системный лог роутера", Icons.Outlined.Article, onLogs)
 		MoreRow("Настройки приложения", "Биометрия, тема, оформление", Icons.Outlined.Settings, onSettings)
 		MoreRow("Сменить роутер", "Вернуться к списку устройств", Icons.Outlined.SwapHoriz, onSwitch)
