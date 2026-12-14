@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.moseszz007.kokaremote.KokaApp
 import io.github.moseszz007.kokaremote.monitor.MonitorService
+import io.github.moseszz007.kokaremote.util.WakeOnLan
 import io.github.moseszz007.kokaremote.data.Dashboard
 import io.github.moseszz007.kokaremote.data.ClientInfo
 import io.github.moseszz007.kokaremote.data.DhcpLease
@@ -303,6 +304,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
 	fun refreshClients() {
 		load(clients) { repo.clients(it) }
+	}
+
+	fun wakeClient(mac: String) {
+		viewModelScope.launch {
+			val ok = WakeOnLan.send(mac)
+			messages.emit(if (ok) "Magic packet отправлен" else "Не удалось отправить WoL")
+		}
 	}
 
 	fun refreshDhcp() {

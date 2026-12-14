@@ -46,6 +46,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -189,6 +190,7 @@ fun DashboardScreen(
 		ClientsDialog(
 			state = clientsState,
 			onRetry = { vm.refreshClients() },
+			onWake = { vm.wakeClient(it) },
 			onOpenDhcp = {
 				showClients = false
 				onOpenDhcp()
@@ -401,6 +403,7 @@ private fun DashboardContent(
 private fun ClientsDialog(
 	state: UiState<List<ClientInfo>>,
 	onRetry: () -> Unit,
+	onWake: (String) -> Unit,
 	onOpenDhcp: () -> Unit,
 	onDismiss: () -> Unit
 ) {
@@ -467,7 +470,7 @@ private fun ClientsDialog(
 									verticalArrangement = Arrangement.spacedBy(10.dp)
 								) {
 									items(filtered, key = { it.mac }) { client ->
-										ClientRow(client)
+										ClientRow(client = client, onWake = onWake)
 									}
 								}
 							}
@@ -486,7 +489,10 @@ private fun ClientsDialog(
 }
 
 @Composable
-private fun ClientRow(client: ClientInfo) {
+private fun ClientRow(client: ClientInfo, onWake: (String) -> Unit) {
+	val macClean = client.mac.replace(":", "").replace("-", "").replace(".", "").trim()
+	val canWake = macClean.length == 12 && macClean.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
+
 	Row(verticalAlignment = Alignment.CenterVertically) {
 		Box(
 			modifier = Modifier
@@ -521,6 +527,15 @@ private fun ClientRow(client: ClientInfo) {
 				color = MaterialTheme.colorScheme.onSurfaceVariant,
 				maxLines = 1
 			)
+		}
+		if (canWake) {
+			IconButton(onClick = { onWake(client.mac) }) {
+				Icon(
+					Icons.Outlined.PowerSettingsNew,
+					contentDescription = "Разбудить по WoL",
+					tint = MaterialTheme.colorScheme.primary
+				)
+			}
 		}
 	}
 }
