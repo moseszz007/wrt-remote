@@ -1444,9 +1444,13 @@ class RouterRepository(
 		network: String,
 		ssid: String,
 		key: String,
-		isolate: Boolean
+		isolate: Boolean,
+		guest: Boolean = false
 	) {
 		val c = client(profile)
+		if (guest) {
+			ensureGuestInfra(c)
+		}
 		val added = c.ubus("uci", "add", buildJsonObject {
 			put("config", "wireless")
 			put("type", "wifi-iface")
@@ -1455,7 +1459,7 @@ class RouterRepository(
 			?: throw IOException("Роутер не вернул секцию Wi-Fi")
 		uciSet(c, "wireless", section, buildJsonObject {
 			put("device", device)
-			put("network", network)
+			put("network", if (guest) "guest" else network)
 			put("mode", "ap")
 			put("ssid", ssid)
 			put("encryption", "psk2")
@@ -1465,6 +1469,98 @@ class RouterRepository(
 		})
 		c.ubus("uci", "commit", buildJsonObject { put("config", "wireless") })
 		reloadWireless(c)
+	}
+
+	private suspend fun ensureGuestInfra(c: LuciClient) {
+		if (ensureSection(c, "network", "interface", "guest")) {
+			uciSet(c, "network", "guest", buildJsonObject {
+				put("proto", "static")
+				put("ipaddr", "192.168.2.1")
+				put("netmask", "255.255.255.0")
+			})
+		}
+
+		if (ensureSection(c, "dhcp", "dhcp", "guest")) {
+			uciSet(c, "dhcp", "guest", buildJsonObject {
+				put("interface", "guest")
+				put("start", "100")
+				put("limit", "100")
+				put("leasetime", "12h")
+				put("dhcpv6", "server")
+				put("ra", "server")
+			})
+		}
+
+		if (ensureSection(c, "firewall", "zone", "guest")) {
+			uciSet(c, "firewall", "guest", buildJsonObject {
+				put("name", "guest")
+				put("input", "REJECT")
+				put("output", "ACCEPT")
+				put("forward", "REJECT")
+				put("masq", "1")
+				put("mtu_fix", "1")
+				putJsonArray("network") { add(JsonPrimitive("guest")) }
+			})
+		}
+
+		ensureSection(c, "firewall", "forwarding", "guest_wan")
+		uciSet(c, "firewall", "guest_wan", buildJsonObject {
+			put("src", "guest")
+			put("dest", "wan")
+		})
+
+		c.ubus("uci", "commit", buildJsonObject { put("config", "network") })
+		c.ubus("uci", "commit", buildJsonObject { put("config", "dhcp") })
+		c.ubus("uci", "commit", buildJsonObject { put("config", "firewall") })
+
+		runCatching {
+			c.ubus("luci", "setInitAction", buildJsonObject {
+				put("name", "network")
+				put("action", "reload")
+			})
+		}
+		runCatching {
+			c.ubus("luci", "setInitAction", buildJsonObject {
+				put("name", "firewall")
+				put("action", "reload")
+			})
+		}
+		runCatching {
+			c.ubus("luci", "setInitAction", buildJsonObject {
+				put("name", "dnsmasq")
+				put("action", "reload")
+			})
+		}
+	}
+
+	/**
+	 * ubus uci get для несуществующей секции возвращает успех с пустым
+	 * ответом, поэтому проверяем наличие values/.type.
+	 * @return true если секция была создана этим вызовом.
+	 */
+	private suspend fun ensureSection(
+		c: LuciClient,
+		config: String,
+		type: String,
+		name: String
+	): Boolean {
+		val values = runCatching {
+			c.ubus("uci", "get", buildJsonObject {
+				put("config", config)
+				put("section", name)
+			}).jsonObject["values"]?.jsonObject
+		}.getOrNull()
+
+		if (values != null && values[".type"] != null)
+			return false
+
+		c.ubus("uci", "add", buildJsonObject {
+			put("config", config)
+			put("type", type)
+			put("name", name)
+		})
+
+		return true
 	}
 
 	suspend fun deleteWifiNetwork(profile: RouterProfile, section: String) {

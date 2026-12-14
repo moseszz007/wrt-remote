@@ -997,9 +997,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		}
 	}
 
-	fun addWifiNetwork(device: String, network: String, ssid: String, key: String, isolate: Boolean) {
+	fun addWifiNetwork(device: String, network: String, ssid: String, key: String, isolate: Boolean, guest: Boolean) {
 		wifiAction("Сеть $ssid добавлена") { profile ->
-			repo.addWifiNetwork(profile, device, network, ssid, key, isolate)
+			repo.addWifiNetwork(profile, device, network, ssid, key, isolate, guest)
 		}
 	}
 

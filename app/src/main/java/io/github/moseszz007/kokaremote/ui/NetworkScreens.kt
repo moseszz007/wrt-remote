@@ -426,8 +426,8 @@ fun WifiScreen(vm: MainViewModel) {
 	addTo?.let { radio ->
 		WifiAddNetworkDialog(
 			radio = radio,
-			onSave = { network, ssid, key, isolate ->
-				vm.addWifiNetwork(radio.device, network, ssid, key, isolate)
+			onSave = { network, ssid, key, isolate, guest ->
+				vm.addWifiNetwork(radio.device, network, ssid, key, isolate, guest)
 				addTo = null
 			},
 			onDismiss = { addTo = null }
@@ -702,13 +702,14 @@ private fun WifiNetworkDialog(
 @Composable
 private fun WifiAddNetworkDialog(
 	radio: WifiRadioInfo,
-	onSave: (String, String, String, Boolean) -> Unit,
+	onSave: (String, String, String, Boolean, Boolean) -> Unit,
 	onDismiss: () -> Unit
 ) {
 	var ssid by remember { mutableStateOf("") }
 	var password by remember { mutableStateOf("") }
 	var network by remember { mutableStateOf("lan") }
 	var isolate by remember { mutableStateOf(false) }
+	var guest by remember { mutableStateOf(false) }
 	val valid = ssid.isNotBlank() && password.length >= 8
 
 	AlertDialog(
@@ -730,17 +731,29 @@ private fun WifiAddNetworkDialog(
 					singleLine = true,
 					modifier = Modifier.fillMaxWidth()
 				)
-				OutlinedTextField(
-					value = network,
-					onValueChange = { network = it },
-					label = { Text("Сеть (network)") },
-					supportingText = { Text("Обычно lan или guest") },
-					singleLine = true,
-					modifier = Modifier.fillMaxWidth()
-				)
+				ToggleWifiLine("Гостевая сеть", guest) { guest = it }
+				if (guest) {
+					Text(
+						"Будет создана сеть guest 192.168.2.1/24 с DHCP и отдельной зоной firewall.",
+						style = MaterialTheme.typography.bodySmall,
+						color = MaterialTheme.colorScheme.onSurfaceVariant
+					)
+				} else {
+					OutlinedTextField(
+						value = network,
+						onValueChange = { network = it },
+						label = { Text("Сеть (network)") },
+						supportingText = { Text("Обычно lan или guest") },
+						singleLine = true,
+						modifier = Modifier.fillMaxWidth()
+					)
+				}
 				ToggleWifiLine("Изолировать клиентов", isolate) { isolate = it }
 				Text(
-					"Будет создана точка доступа psk2. Сеть guest должна быть настроена в LuCI.",
+					if (guest)
+						"Сеть guest, DHCP и отдельная зона firewall будут созданы автоматически."
+					else
+						"Будет создана точка доступа psk2. Сеть guest должна быть настроена в LuCI.",
 					style = MaterialTheme.typography.labelSmall,
 					color = MaterialTheme.colorScheme.onSurfaceVariant
 				)
@@ -748,7 +761,10 @@ private fun WifiAddNetworkDialog(
 		},
 		confirmButton = {
 			Button(
-				onClick = { onSave(network.trim().ifBlank { "lan" }, ssid.trim(), password, isolate) },
+				onClick = {
+					val net = if (guest) "guest" else network.trim().ifBlank { "lan" }
+					onSave(net, ssid.trim(), password, isolate, guest)
+				},
 				enabled = valid
 			) { Text("Создать") }
 		},
