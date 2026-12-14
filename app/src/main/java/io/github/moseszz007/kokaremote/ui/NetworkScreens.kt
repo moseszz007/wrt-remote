@@ -20,12 +20,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Lan
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -52,6 +54,8 @@ import io.github.moseszz007.kokaremote.data.WifiNetworkConfig
 import io.github.moseszz007.kokaremote.data.WifiNetworkInfo
 import io.github.moseszz007.kokaremote.data.WifiRadioConfig
 import io.github.moseszz007.kokaremote.data.WifiRadioInfo
+import io.github.moseszz007.kokaremote.data.WifiScanNetwork
+import io.github.moseszz007.kokaremote.data.WifiStation
 import io.github.moseszz007.kokaremote.data.ZapretStatus
 import io.github.moseszz007.kokaremote.ui.components.ConfirmDialog
 import io.github.moseszz007.kokaremote.ui.components.EmptyState
@@ -64,6 +68,9 @@ import io.github.moseszz007.kokaremote.ui.components.SectionTitle
 import io.github.moseszz007.kokaremote.ui.components.StatusPill
 import io.github.moseszz007.kokaremote.ui.components.formatBytes
 import io.github.moseszz007.kokaremote.ui.components.formatUptime
+import io.github.moseszz007.kokaremote.ui.theme.kokaAmber
+import io.github.moseszz007.kokaremote.ui.theme.kokaGreen
+import io.github.moseszz007.kokaremote.ui.theme.kokaRed
 
 @Composable
 fun InterfacesScreen(vm: MainViewModel) {
@@ -365,6 +372,9 @@ private fun splitList(text: String): List<String> =
 fun WifiScreen(vm: MainViewModel) {
 	val state by vm.wifi.collectAsStateWithLifecycle()
 	val busy by vm.wifiBusy.collectAsStateWithLifecycle()
+	val stationsState by vm.wifiStations.collectAsStateWithLifecycle()
+	val scanState by vm.wifiScan.collectAsStateWithLifecycle()
+	val scanBusy by vm.wifiExtraBusy.collectAsStateWithLifecycle()
 	var radioEdit by remember { mutableStateOf<WifiRadioInfo?>(null) }
 	var networkEdit by remember { mutableStateOf<Pair<WifiRadioInfo, WifiNetworkInfo>?>(null) }
 	var addTo by remember { mutableStateOf<WifiRadioInfo?>(null) }
@@ -380,6 +390,9 @@ fun WifiScreen(vm: MainViewModel) {
 					"В UCI нет секций wireless. На этом роутере нет Wi-Fi или он не настроен."
 				)
 			} else {
+				LaunchedEffect(s.value) {
+					if (vm.wifiStations.value is UiState.Idle) vm.refreshWifiStations()
+				}
 				LazyColumn(
 					modifier = Modifier.fillMaxSize(),
 					contentPadding = PaddingValues(16.dp),
@@ -393,6 +406,20 @@ fun WifiScreen(vm: MainViewModel) {
 							onEditNetwork = { networkEdit = radio to it },
 							onAdd = { addTo = radio },
 							onDelete = { deleteNetwork = radio to it }
+						)
+					}
+					item {
+						WifiClientsCard(
+							state = stationsState,
+							onRefresh = { vm.refreshWifiStations() }
+						)
+					}
+					item {
+						WifiScanCard(
+							radios = s.value,
+							state = scanState,
+							busy = scanBusy,
+							onScan = { vm.scanWifi(it) }
 						)
 					}
 				}
@@ -529,6 +556,245 @@ private fun WifiRadioCard(
 			TextButton(onClick = onAdd, enabled = !busy) {
 				Text("Добавить сеть")
 			}
+		}
+	}
+}
+
+@Composable
+private fun WifiClientsCard(
+	state: UiState<List<WifiStation>>,
+	onRefresh: () -> Unit
+) {
+	KokaCard {
+		Row(verticalAlignment = Alignment.CenterVertically) {
+			SectionTitle("Клиенты Wi-Fi", modifier = Modifier.weight(1f))
+			IconButton(onClick = onRefresh) {
+				Icon(Icons.Outlined.Refresh, contentDescription = "Обновить")
+			}
+		}
+		Spacer(Modifier.height(6.dp))
+		when (state) {
+			UiState.Idle, UiState.Loading -> {
+				Row(verticalAlignment = Alignment.CenterVertically) {
+					CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+					Spacer(Modifier.width(10.dp))
+					Text("Загружаю клиентов…", style = MaterialTheme.typography.bodySmall)
+				}
+			}
+			is UiState.Error -> {
+				Text(
+					state.message,
+					style = MaterialTheme.typography.bodyMedium,
+					color = MaterialTheme.colorScheme.error
+				)
+				Spacer(Modifier.height(4.dp))
+				Text(
+					"Проверьте ACL пользователя: для iwinfo нужны права на чтение Wi-Fi.",
+					style = MaterialTheme.typography.labelSmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant
+				)
+			}
+			is UiState.Data -> {
+				if (state.value.isEmpty()) {
+					Text(
+						"Нет подключённых клиентов",
+						style = MaterialTheme.typography.bodyMedium,
+						color = MaterialTheme.colorScheme.onSurfaceVariant
+					)
+				} else {
+					state.value.forEachIndexed { index, station ->
+						if (index > 0) Spacer(Modifier.height(10.dp))
+						WifiStationRow(station)
+					}
+				}
+			}
+		}
+	}
+}
+
+@Composable
+private fun WifiStationRow(station: WifiStation) {
+	Column(modifier = Modifier.fillMaxWidth()) {
+		Row(verticalAlignment = Alignment.CenterVertically) {
+			Column(modifier = Modifier.weight(1f)) {
+				Text(
+					station.hostname?.takeIf { it.isNotBlank() } ?: station.mac,
+					style = MaterialTheme.typography.bodyLarge
+				)
+				Text(
+					listOfNotNull(station.mac.takeIf { it.isNotBlank() }, station.ip?.takeIf { it.isNotBlank() })
+						.joinToString(" · "),
+					style = MaterialTheme.typography.labelSmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+					fontFamily = FontFamily.Monospace
+				)
+			}
+			station.signal?.let { sig ->
+				val color = when {
+					sig >= -55 -> kokaGreen()
+					sig >= -70 -> kokaAmber()
+					else -> kokaRed()
+				}
+				Text(
+					"$sig dBm",
+					style = MaterialTheme.typography.bodySmall,
+					color = color,
+					fontFamily = FontFamily.Monospace
+				)
+			}
+		}
+		val rate = buildString {
+			val rx = station.rxMbps
+			val tx = station.txMbps
+			if (rx != null || tx != null) {
+				append("приём/передача ${rx ?: "—"}/${tx ?: "—"} Мбит/с")
+			}
+		}
+		val time = station.connectedSeconds?.let { formatConnectedTime(it) }
+		val details = listOfNotNull(rate.takeIf { it.isNotBlank() }, time).joinToString(" · ")
+		if (details.isNotBlank()) {
+			Spacer(Modifier.height(2.dp))
+			Text(
+				details,
+				style = MaterialTheme.typography.labelSmall,
+				color = MaterialTheme.colorScheme.onSurfaceVariant
+			)
+		}
+	}
+}
+
+private fun formatConnectedTime(seconds: Long): String {
+	if (seconds <= 0) return "менее минуты"
+	val h = seconds / 3600
+	val m = (seconds % 3600) / 60
+	return when {
+		h > 0 && m > 0 -> "${h} ч ${m} мин"
+		h > 0 -> "${h} ч"
+		else -> "${m} мин"
+	}
+}
+
+@Composable
+private fun WifiScanCard(
+	radios: List<WifiRadioInfo>,
+	state: UiState<List<WifiScanNetwork>>,
+	busy: Boolean,
+	onScan: (String) -> Unit
+) {
+	val devices = remember(radios) { radios.map { it.device }.distinct() }
+	var selected by remember(devices) { mutableStateOf(devices.firstOrNull().orEmpty()) }
+
+	KokaCard {
+		SectionTitle("Сканирование сетей")
+		Spacer(Modifier.height(8.dp))
+		if (devices.isNotEmpty()) {
+			Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+				devices.forEach { dev ->
+					FilterChip(
+						selected = selected == dev,
+						onClick = { selected = dev },
+						label = { Text(dev) }
+					)
+				}
+			}
+			Spacer(Modifier.height(8.dp))
+		}
+		Row(verticalAlignment = Alignment.CenterVertically) {
+			Button(onClick = { onScan(selected) }, enabled = !busy && selected.isNotBlank()) {
+				if (busy) {
+					CircularProgressIndicator(
+						modifier = Modifier.size(16.dp),
+						strokeWidth = 2.dp,
+						color = MaterialTheme.colorScheme.onPrimary
+					)
+					Spacer(Modifier.width(8.dp))
+				}
+				Text("Сканировать")
+			}
+		}
+		Spacer(Modifier.height(6.dp))
+		Text(
+			"Сканирование может на пару секунд ухудшить связь с клиентами.",
+			style = MaterialTheme.typography.labelSmall,
+			color = MaterialTheme.colorScheme.onSurfaceVariant
+		)
+		Spacer(Modifier.height(8.dp))
+		when (state) {
+			UiState.Idle -> {
+				Text(
+					"Нажмите „Сканировать“",
+					style = MaterialTheme.typography.bodyMedium,
+					color = MaterialTheme.colorScheme.onSurfaceVariant
+				)
+			}
+			UiState.Loading -> {
+				Row(verticalAlignment = Alignment.CenterVertically) {
+					CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+					Spacer(Modifier.width(10.dp))
+					Text("Сканирую…", style = MaterialTheme.typography.bodySmall)
+				}
+			}
+			is UiState.Error -> {
+				Text(
+					state.message,
+					style = MaterialTheme.typography.bodyMedium,
+					color = MaterialTheme.colorScheme.error
+				)
+			}
+			is UiState.Data -> {
+				if (state.value.isEmpty()) {
+					Text(
+						"Сети не найдены",
+						style = MaterialTheme.typography.bodyMedium,
+						color = MaterialTheme.colorScheme.onSurfaceVariant
+					)
+				} else {
+					state.value.forEachIndexed { index, net ->
+						if (index > 0) Spacer(Modifier.height(10.dp))
+						WifiScanRow(net)
+					}
+				}
+			}
+		}
+	}
+}
+
+@Composable
+private fun WifiScanRow(net: WifiScanNetwork) {
+	Row(verticalAlignment = Alignment.Top) {
+		Column(modifier = Modifier.weight(1f)) {
+			Text(
+				net.ssid.ifBlank { "(скрытая сеть)" },
+				style = MaterialTheme.typography.bodyLarge
+			)
+			Text(
+				buildString {
+					append(net.bssid)
+					val chBand = listOfNotNull(net.channel?.let { "канал $it" }, net.band.takeIf { it.isNotBlank() })
+					if (chBand.isNotEmpty()) append(" · ").append(chBand.joinToString(" "))
+				},
+				style = MaterialTheme.typography.labelSmall,
+				color = MaterialTheme.colorScheme.onSurfaceVariant,
+				fontFamily = FontFamily.Monospace
+			)
+			Text(
+				net.encryption,
+				style = MaterialTheme.typography.labelSmall,
+				color = MaterialTheme.colorScheme.onSurfaceVariant
+			)
+		}
+		net.signal?.let { sig ->
+			val color = when {
+				sig >= -55 -> kokaGreen()
+				sig >= -70 -> kokaAmber()
+				else -> kokaRed()
+			}
+			Text(
+				"$sig dBm",
+				style = MaterialTheme.typography.bodySmall,
+				color = color,
+				fontFamily = FontFamily.Monospace
+			)
 		}
 	}
 }

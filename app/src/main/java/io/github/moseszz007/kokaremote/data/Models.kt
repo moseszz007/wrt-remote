@@ -95,6 +95,25 @@ data class RadioInfo(
 	val guestEnabled: Boolean
 )
 
+data class WifiStation(
+	val mac: String,
+	val hostname: String?,
+	val ip: String?,
+	val signal: Int?,
+	val connectedSeconds: Long?,
+	val rxMbps: Int?,
+	val txMbps: Int?
+)
+
+data class WifiScanNetwork(
+	val ssid: String,
+	val bssid: String,
+	val channel: Int?,
+	val band: String,        // "2.4 ГГц" / "5 ГГц" / "6 ГГц" / ""
+	val signal: Int?,
+	val encryption: String   // "открыта" / "WPA2/WPA3" / "WPA2" / "WPA" / "защищена"
+)
+
 data class ServiceInfo(
 	val name: String,
 	val running: Boolean,

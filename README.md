@@ -2,7 +2,7 @@
 
 [![android](https://github.com/moseszz007/wrt-remote/actions/workflows/android.yml/badge.svg)](https://github.com/moseszz007/wrt-remote/actions/workflows/android.yml)
 
-**Скачать APK:** [WRT-Remote-0.22.0.apk](https://github.com/moseszz007/wrt-remote/releases/download/v0.22.0/WRT-Remote-0.22.0.apk)
+**Скачать APK:** [WRT-Remote-0.23.0.apk](https://github.com/moseszz007/wrt-remote/releases/download/v0.23.0/WRT-Remote-0.23.0.apk)
 
 Android-клиент для OpenWrt / LuCI в стиле темы **Koka**. Гибрид: нативные экраны
 на Jetpack Compose для ежедневных задач + WebView с LuCI для редких настроек.
@@ -60,6 +60,9 @@ Android-клиент для OpenWrt / LuCI в стиле темы **Koka**. Ги
   изоляция, вкл/выкл), добавление и удаление точек доступа. Гостевая сеть
   создаётся целиком: интерфейс `guest` 192.168.2.1/24, DHCP и отдельная зона
   firewall с форвардингом в WAN.
+- **Wi-Fi клиенты и скан**: подключённые станции (`iwinfo assoclist` + имена из
+  DHCP-аренд, сигнал, скорости), сканирование эфира (`iwinfo scan`) с каналом,
+  диапазоном и типом шифрования.
 - **Проброс портов (DNAT)**: список правил, добавление/редактирование/удаление,
   внешний порт → IP:порт, зоны src/dest, протокол tcp/udp, вкл/выкл.
 - **Зоны и правила firewall**: зоны (сети, input/output/forward, masq, MSS fix)
@@ -113,6 +116,19 @@ ssh root@192.168.1.1 '/etc/init.d/rpcd restart'
 
 После этого войдите в приложении заново. Без ACL экран покажет «Access denied»,
 остальные функции работают.
+
+## Wi-Fi клиенты и сканирование: ACL
+
+Стандартный LuCI ACL не открывает `iwinfo.devices`/`info`, поэтому список
+клиентов и скан сетей требуют отдельного файла:
+
+```sh
+scp router/acl/koka-remote-wifi.json root@192.168.1.1:/usr/share/rpcd/acl.d/
+ssh root@192.168.1.1 '/etc/init.d/rpcd restart'
+```
+
+`assoclist` и `info` читаются, `scan` — запись (как в `luci-mod-network`).
+Без ACL экран Wi-Fi покажет ошибку, настройки радио/сетей продолжат работать.
 
 ## Сборка
 

@@ -2267,6 +2267,49 @@ class RouterRepository(
 		}
 	}
 
+	suspend fun wifiStations(profile: RouterProfile): List<WifiStation> {
+		val c = client(profile)
+		val devicesRoot = runCatching { c.ubus("iwinfo", "devices").jsonObject }.getOrNull()
+			?: return emptyList()
+		val devices = devicesRoot["devices"]?.jsonArray ?: JsonArray(emptyList())
+		val names = devices.mapNotNull { el ->
+			runCatching { el.jsonPrimitive.contentOrNull }.getOrNull()
+				?: (el as? JsonObject)?.str("name")
+		}
+
+		val leases = runCatching { dhcpLeases(profile) }.getOrDefault(emptyList())
+		val leasesByMac = leases.associateBy { it.mac.uppercase() }
+
+		val stations = mutableListOf<WifiStation>()
+		for (device in names) {
+			val root = runCatching {
+				c.ubus("iwinfo", "assoclist", buildJsonObject { put("device", device) }).jsonObject
+			}.getOrNull() ?: continue
+			val results = root["results"]?.jsonArray ?: continue
+			for (el in results) {
+				val obj = el as? JsonObject ?: continue
+				val mac = obj.str("mac").orEmpty().uppercase()
+				val lease = leasesByMac[mac]
+				stations.add(parseWifiStation(obj, lease))
+			}
+		}
+
+		return stations.sortedWith(
+			compareByDescending<WifiStation> { it.signal ?: Int.MIN_VALUE }
+		)
+	}
+
+	suspend fun wifiScan(profile: RouterProfile, device: String): List<WifiScanNetwork> {
+		val c = client(profile)
+		val root = c.ubus("iwinfo", "scan", buildJsonObject { put("device", device) }).jsonObject
+		val results = root["results"]?.jsonArray ?: JsonArray(emptyList())
+		return results
+			.mapNotNull { it as? JsonObject }
+			.map { parseScanNetwork(it) }
+			.filter { it.bssid.isNotBlank() }
+			.sortedByDescending { it.signal ?: Int.MIN_VALUE }
+	}
+
 	suspend fun setWifi(profile: RouterProfile, sectionId: String, ssid: String, password: String?) {
 		val c = client(profile)
 		val values = buildJsonObject {
@@ -2540,6 +2583,70 @@ private fun testProgress(lines: String?): String? {
 		return "Стратегия ${match.groupValues[1]} из ${match.groupValues[2]}: ${match.groupValues[3]}"
 	}
 	return last.removePrefix("==>").trim().takeIf { it.isNotBlank() }
+}
+
+internal fun parseWifiStation(obj: JsonObject, lease: DhcpLease?): WifiStation {
+	val mac = obj.str("mac").orEmpty().uppercase()
+	val signal = obj["signal"]?.jsonPrimitive?.intOrNull
+	val connectedSeconds = obj["connected_time"]?.jsonPrimitive?.longOrNull
+	val rxRate = (obj["rx"] as? JsonObject)?.get("rate")?.jsonPrimitive?.intOrNull
+	val txRate = (obj["tx"] as? JsonObject)?.get("rate")?.jsonPrimitive?.intOrNull
+	val rxMbps = rxRate?.takeIf { it > 0 }?.let { it / 1000 }
+	val txMbps = txRate?.takeIf { it > 0 }?.let { it / 1000 }
+	return WifiStation(
+		mac = mac,
+		hostname = lease?.hostname,
+		ip = lease?.ip,
+		signal = signal,
+		connectedSeconds = connectedSeconds,
+		rxMbps = rxMbps,
+		txMbps = txMbps
+	)
+}
+
+internal fun parseScanNetwork(obj: JsonObject): WifiScanNetwork {
+	val ssid = obj.str("ssid").orEmpty().ifBlank { "(скрытая)" }
+	val bssid = obj.str("bssid").orEmpty().uppercase()
+	val channel = obj["channel"]?.jsonPrimitive?.intOrNull
+	val signal = obj["signal"]?.jsonPrimitive?.intOrNull
+	val freq = obj["freq"]?.jsonPrimitive?.intOrNull
+	val band = when {
+		freq != null -> when {
+			freq < 3000 -> "2.4 ГГц"
+			freq < 5925 -> "5 ГГц"
+			else -> "6 ГГц"
+		}
+		channel != null -> when {
+			channel <= 14 -> "2.4 ГГц"
+			channel <= 196 -> "5 ГГц"
+			else -> ""
+		}
+		else -> ""
+	}
+	val encObj = obj["encryption"] as? JsonObject
+	val enabled = encObj?.bool("enabled") == true
+	val encryption = if (!enabled) {
+		"открыта"
+	} else {
+		val wpa = encObj["wpa"] as? JsonArray
+		val labels = wpa?.mapNotNull { el ->
+			when (el.jsonPrimitive.intOrNull) {
+				3 -> "WPA3"
+				2 -> "WPA2"
+				1 -> "WPA"
+				else -> null
+			}
+		}.orEmpty()
+		if (labels.isEmpty()) "защищена" else labels.joinToString("/")
+	}
+	return WifiScanNetwork(
+		ssid = ssid,
+		bssid = bssid,
+		channel = channel,
+		band = band,
+		signal = signal,
+		encryption = encryption
+	)
 }
 
 private fun JsonObject.str(key: String): String? =

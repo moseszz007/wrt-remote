@@ -37,6 +37,8 @@ import io.github.moseszz007.kokaremote.data.UiState
 import io.github.moseszz007.kokaremote.data.WifiNetworkConfig
 import io.github.moseszz007.kokaremote.data.WifiRadioConfig
 import io.github.moseszz007.kokaremote.data.WifiRadioInfo
+import io.github.moseszz007.kokaremote.data.WifiScanNetwork
+import io.github.moseszz007.kokaremote.data.WifiStation
 import io.github.moseszz007.kokaremote.data.ZapretCheck
 import io.github.moseszz007.kokaremote.data.ZapretDohState
 import io.github.moseszz007.kokaremote.data.ZapretListContent
@@ -133,6 +135,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 	val interfaceConfigBusy = MutableStateFlow(false)
 	val wifi = MutableStateFlow<UiState<List<WifiRadioInfo>>>(UiState.Idle)
 	val wifiBusy = MutableStateFlow(false)
+	val wifiStations = MutableStateFlow<UiState<List<WifiStation>>>(UiState.Idle)
+	val wifiScan = MutableStateFlow<UiState<List<WifiScanNetwork>>>(UiState.Idle)
+	val wifiExtraBusy = MutableStateFlow(false)
 	private var zapretTestJob: Job? = null
 
 	val biometricEnabled = MutableStateFlow(settings.biometricEnabled)
@@ -197,6 +202,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		dnsProxy.value = null
 		interfaceConfig.value = null
 		wifi.value = UiState.Idle
+		wifiStations.value = UiState.Idle
+		wifiScan.value = UiState.Idle
 		refreshDashboard()
 	}
 
@@ -275,6 +282,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		dnsProxy.value = null
 		interfaceConfig.value = null
 		wifi.value = UiState.Idle
+		wifiStations.value = UiState.Idle
+		wifiScan.value = UiState.Idle
 		}
 	}
 
@@ -333,6 +342,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		dnsProxy.value = null
 		interfaceConfig.value = null
 		wifi.value = UiState.Idle
+		wifiStations.value = UiState.Idle
+		wifiScan.value = UiState.Idle
 		}
 	}
 
@@ -1121,6 +1132,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
 	fun refreshWifi() {
 		load(wifi) { repo.wifiRadios(it) }
+	}
+
+	fun refreshWifiStations() {
+		load(wifiStations) { repo.wifiStations(it) }
+	}
+
+	fun scanWifi(device: String) {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			wifiExtraBusy.value = true
+			try {
+				wifiScan.value = UiState.Data(repo.wifiScan(profile, device))
+			} catch (e: Exception) {
+				wifiScan.value = UiState.Error(e.userMessage())
+				messages.emit(e.userMessage())
+			} finally {
+				wifiExtraBusy.value = false
+			}
+		}
 	}
 
 	fun saveWifiRadio(config: WifiRadioConfig) {

@@ -1,0 +1,15 @@
+{
+	"koka-remote-wifi": {
+		"description": "WRT Remote: Wi-Fi status, clients and scan",
+		"read": {
+			"ubus": {
+				"iwinfo": [ "devices", "info", "assoclist" ]
+			}
+		},
+		"write": {
+			"ubus": {
+				"iwinfo": [ "scan" ]
+			}
+		}
+	}
+}
