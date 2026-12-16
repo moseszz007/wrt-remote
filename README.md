@@ -44,6 +44,12 @@ Android-клиент для OpenWrt / LuCI в стиле темы **Koka**. Ги
   Zapret2 (карточка «Подбор стратегий Zapret2»): домены, уровень, применение
   `wrt_finder`, остановка. Общие состояние и файлы `/tmp/wrt-z2f.*` с приложением.
   Установка в панель — `router/zapret-manager/install.sh` (см. раздел ниже).
+- **Тест стратегий Zapret2** (как «Тест стратегий» у Zapret v1, но для стратегий
+  `/etc/config/zapret2`): режимы «Все сайты», «YouTube», «Свои сайты», «Текущая
+  конфигурация»; перебор стратегий по очереди с перезапуском Zapret2 и проверкой
+  сайтов, рейтинг «сколько сайтов открылось», выбор и применение лучшей (в конце
+  исходные enabled восстанавливаются). Работает в веб-админке (карточка на
+  странице Zapret2) и в приложении (экран «Тест стратегий Zapret2»).
 - **Профили Zapret**: Flowseal, отдельные стратегии YouTube + QUIC, Discord Dv,
   игровые Gv1–Gv4 и Xtreme, исключение устройств из Zapret.
 - **Списки доменов**: редактор `zapret-hosts-user*`, сохранение, восстановление исходного списка.
@@ -141,10 +147,14 @@ ssh root@192.168.1.1 '/etc/init.d/rpcd restart'
 
 ## Подбор стратегий Zapret2 в веб-админке
 
-Карточка «Подбор стратегий Zapret2» добавляется на страницу LuCI
-«Zapret Manager → Zapret2» (рядом со стратегиями и blob-ами) и работает через
-те же ubus-методы `z2f_status`, `z2f_start`, `z2f_stop`, `z2f_apply`,
-`z2f_remove` в `zapret-manager`:
+Карточки «Подбор стратегий Zapret2» (zapret2-finder) и «Тест стратегий Zapret2»
+(перебор `config strategy` из `/etc/config/zapret2` по сайтам: все сайты / YouTube /
+свои сайты / текущая конфигурация, с рейтингом и применением лучшей) добавляются
+на страницу LuCI «Zapret Manager → Zapret2» (рядом со стратегиями и blob-ами).
+Они работают через ubus-методы `zapret-manager`: `z2f_status`, `z2f_start`,
+`z2f_stop`, `z2f_apply`, `z2f_remove` и `z2t_status`, `z2t_start`, `z2t_stop`,
+`z2t_apply`, `z2t_clear` (фоновый `z2t-worker.sh`, состояние в
+`/opt/zapret-manager-luci/state/z2test`):
 
 ```sh
 scp -r router/zapret-manager/* root@192.168.1.1:/tmp/z2f/

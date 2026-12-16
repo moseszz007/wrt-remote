@@ -16,7 +16,7 @@ BK=/root/wrt-z2f-backup
 for f in "$BE" "$MOD" "$RPCD" "$ACL" "$JS"; do
 	[ -f "$f" ] || { echo "!! нет файла $f — Zapret Manager не установлен?"; exit 1; }
 done
-for f in z2f-mod.sh z2f-rpc.js z2f-card.js; do
+for f in z2f-mod.sh z2f-rpc.js z2f-card.js z2t-mod.sh z2t-rpc.js z2t-card.js z2t-worker.sh; do
 	[ -f "$SRC/$f" ] || { echo "!! нет файла $SRC/$f"; exit 1; }
 done
 
@@ -132,6 +132,96 @@ else
 	echo "· ACL: уже есть"
 fi
 
+# 4b. z2t: тест стратегий Zapret2 (фоновый перебор UCI-стратегий)
+if ! grep -q "WRT-Remote z2t" "$MOD"; then
+	backup "$MOD"
+	cat "$SRC/z2t-mod.sh" >> "$MOD" || ERR=1
+	echo "· mod/zapret.sh: z2t-функции добавлены"
+else
+	echo "· mod/zapret.sh: z2t уже установлено"
+fi
+cp -f "$SRC/z2t-worker.sh" /opt/zapret-manager-luci/z2t-worker.sh || ERR=1
+chmod 755 /opt/zapret-manager-luci/z2t-worker.sh 2>/dev/null
+echo "· z2t-worker.sh установлен"
+if ! grep -q "z2t_status() { _zmL zapret" "$BE"; then
+	backup "$BE"
+	awk '
+		{ print }
+		index($0, "z2f_remove() { _zmL zapret && z2f_remove \"$@\"; }") == 1 && !d {
+			print "z2t_status() { _zmL zapret && z2t_status \"$@\"; }"
+			print "z2t_start() { _zmL zapret && z2t_start \"$@\"; }"
+			print "z2t_stop() { _zmL zapret && z2t_stop \"$@\"; }"
+			print "z2t_apply() { _zmL zapret && z2t_apply \"$@\"; }"
+			print "z2t_clear() { _zmL zapret && z2t_clear \"$@\"; }"
+			d = 1
+		}
+	' "$BE" > "$T" && mv "$T" "$BE" || ERR=1
+	echo "· backend.sh: z2t-обёртки добавлены"
+fi
+if ! grep -q "z2t_status)" "$BE"; then
+	backup "$BE"
+	awk '
+		{ print }
+		/^[ \t]*z2f_remove\)[ \t]+z2f_remove/ && !d {
+			print "\tz2t_status)                                      z2t_status ;;"
+			print "\tz2t_start)                                       z2t_start \"$1\" \"$2\" \"$3\" ;;"
+			print "\tz2t_stop)                                        z2t_stop ;;"
+			print "\tz2t_apply)                                       z2t_apply \"$1\" \"$2\" ;;"
+			print "\tz2t_clear)                                       z2t_clear ;;"
+			d = 1
+		}
+	' "$BE" > "$T" && mv "$T" "$BE" || ERR=1
+	echo "· backend.sh: z2t-команды добавлены"
+fi
+if ! grep -q '"z2t_status"' "$RPCD"; then
+	backup "$RPCD"
+	awk '
+		{ print }
+		/json_add_object "z2f_remove"/ && !d {
+			print "\tjson_add_object \"z2t_status\";                   json_close_object"
+			print "\tjson_add_object \"z2t_start\";                    json_add_string \"mode\" \"string\"; json_add_string \"scope\" \"string\"; json_add_string \"domains\" \"string\"; json_close_object"
+			print "\tjson_add_object \"z2t_stop\";                     json_close_object"
+			print "\tjson_add_object \"z2t_apply\";                    json_add_string \"name\" \"string\"; json_add_string \"exclusive\" \"string\"; json_close_object"
+			print "\tjson_add_object \"z2t_clear\";                    json_close_object"
+			d = 1
+		}
+	' "$RPCD" > "$T" && mv "$T" "$RPCD" || ERR=1
+	echo "· rpcd: z2t-методы в списке"
+fi
+if ! grep -q "z2t_status)" "$RPCD"; then
+	backup "$RPCD"
+	awk '
+		{ print }
+		/^[ \t]*z2f_remove\)[ \t]+/ && !d {
+			print "\t\tz2t_status)              \"$BACKEND\" z2t_status ;;"
+			print "\t\tz2t_start)               json_get_var mode mode; json_get_var scope scope; json_get_var domains domains; \"$BACKEND\" z2t_start \"$mode\" \"$scope\" \"$domains\" ;;"
+			print "\t\tz2t_stop)                \"$BACKEND\" z2t_stop ;;"
+			print "\t\tz2t_apply)               json_get_var name name; json_get_var exclusive exclusive; \"$BACKEND\" z2t_apply \"$name\" \"$exclusive\" ;;"
+			print "\t\tz2t_clear)               \"$BACKEND\" z2t_clear ;;"
+			d = 1
+		}
+	' "$RPCD" > "$T" && mv "$T" "$RPCD" || ERR=1
+	echo "· rpcd: z2t-диспетчер добавлен"
+fi
+if ! grep -q '"z2t_status"' "$ACL"; then
+	backup "$ACL"
+	awk '
+		{ print }
+		/"z2f_status",/ && !r {
+			print "\t\t\t\t\t\"z2t_status\","
+			r = 1
+		}
+		/"z2f_remove",/ && !w {
+			print "\t\t\t\t\t\"z2t_start\","
+			print "\t\t\t\t\t\"z2t_stop\","
+			print "\t\t\t\t\t\"z2t_apply\","
+			print "\t\t\t\t\t\"z2t_clear\","
+			w = 1
+		}
+	' "$ACL" > "$T" && mv "$T" "$ACL" || ERR=1
+	echo "· ACL: z2t-методы добавлены"
+fi
+
 # 5. JS: zapret2.js
 # 5.0. объявить зависимость rpc (нужна для z2f-* rpc.declare)
 if ! grep -q "'require rpc';" "$JS"; then
@@ -162,14 +252,32 @@ if ! grep -q "var z2fStatus = rpc.declare" "$JS"; then
 else
 	echo "· zapret2.js: rpc-объявления уже есть"
 fi
-# 5b. карточка перед renderCards: вставить или заменить прежнюю версию
-backup "$JS"
-awk -v F="$SRC/z2f-card.js" '
-	/\/\* WRT-Remote z2f: карточка/ { skip = 1; next }
-	/^\t\tfunction renderCards\(d\) \{/ {
-		if (skip || !d) {
+# 5a2. rpc-объявления z2t после блока z2f
+if ! grep -q "var z2tStatus = rpc.declare" "$JS"; then
+	backup "$JS"
+	awk -v F="$SRC/z2t-rpc.js" '
+		/var z2fRemove = rpc\.declare/ && !d {
+			print
 			while ((getline l < F) > 0) print l
 			close(F)
+			d = 1
+			next
+		}
+		{ print }
+	' "$JS" > "$T" && mv "$T" "$JS" || ERR=1
+	echo "· zapret2.js: z2t rpc-объявления добавлены"
+fi
+# 5b. карточки (finder + тест стратегий) перед renderCards: вставить или заменить прежние версии
+backup "$JS"
+awk -v F1="$SRC/z2f-card.js" -v F2="$SRC/z2t-card.js" '
+	/\/\* WRT-Remote z2f: карточка/ { skip = 1; next }
+	/\/\* WRT-Remote z2t: карточка/ { skip = 1; next }
+	/^\t\tfunction renderCards\(d\) \{/ {
+		if (skip || !d) {
+			while ((getline l < F1) > 0) print l
+			close(F1)
+			while ((getline l < F2) > 0) print l
+			close(F2)
 			skip = 0
 			d = 1
 		}
@@ -179,7 +287,7 @@ awk -v F="$SRC/z2f-card.js" '
 	skip { next }
 	{ print }
 ' "$JS" > "$T" && mv "$T" "$JS" || ERR=1
-echo "· zapret2.js: карточка обновлена"
+echo "· zapret2.js: карточки обновлены"
 # 5c. вставка карточки в панель Zapret2 и обновление при открытии
 if ! grep -q "z2FinderCard(view)" "$JS"; then
 	awk '
@@ -201,6 +309,27 @@ if ! grep -q "z2FinderCard(view)" "$JS"; then
 else
 	echo "· zapret2.js: карточка уже подключена"
 fi
+# 5d. подключение карточки теста стратегий
+if ! grep -q "z2StrategyTestCard(view)" "$JS"; then
+	awk '
+		{ print }
+		/if \(!view\.z2FinderCard\) view\.z2FinderCard = z2FinderCard\(view\);/ && !a {
+			print "\t\t\t\tif (!view.z2TestCard) view.z2TestCard = z2StrategyTestCard(view);"
+			a = 1
+		}
+		/z2PanelBox\.appendChild\(view\.z2FinderCard\);/ && !b {
+			print "\t\t\t\tz2PanelBox.appendChild(view.z2TestCard);"
+			b = 1
+		}
+		/if \(view\.z2FinderLoad\) view\.z2FinderLoad\(\);/ && !c {
+			print "\t\t\t\t\tif (view.z2TestLoad) view.z2TestLoad();"
+			c = 1
+		}
+	' "$JS" > "$T" && mv "$T" "$JS" || ERR=1
+	echo "· zapret2.js: карточка теста подключена к панели"
+else
+	echo "· zapret2.js: карточка теста уже подключена"
+fi
 
 rm -f "$T"
 chmod 755 "$BE" "$RPCD" 2>/dev/null
@@ -213,6 +342,12 @@ grep -q "z2f_status() { _zmL zapret" "$BE" || { echo "!! нет обёрток �
 grep -q "z2f_start)" "$RPCD" || { echo "!! нет диспетчера в rpcd"; fail=1; }
 grep -q '"z2f_apply"' "$ACL" || { echo "!! нет ACL"; fail=1; }
 grep -q "z2FinderCard" "$JS" || { echo "!! нет карточки в zapret2.js"; fail=1; }
+grep -q "z2StrategyTestCard" "$JS" || { echo "!! нет карточки теста в zapret2.js"; fail=1; }
+grep -q "z2t_status" "$MOD" || { echo "!! нет z2t-функций в mod/zapret.sh"; fail=1; }
+grep -q "z2t_status() { _zmL zapret" "$BE" || { echo "!! нет z2t-обёрток в backend.sh"; fail=1; }
+grep -q "z2t_start)" "$RPCD" || { echo "!! нет z2t-диспетчера в rpcd"; fail=1; }
+grep -q '"z2t_apply"' "$ACL" || { echo "!! нет z2t ACL"; fail=1; }
+[ -x /opt/zapret-manager-luci/z2t-worker.sh ] || { echo "!! нет z2t-worker.sh"; fail=1; }
 [ "$ERR" = 0 ] || fail=1
 if [ "$fail" != 0 ]; then
 	echo "!! установка завершилась с ошибкой (оригиналы: *.wrt-z2f.bak)"
@@ -225,7 +360,7 @@ rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache* 2>/dev/null
 sleep 1
 echo "· rpcd перезапущен"
 echo "— проверка метода —"
-ubus -v list zapret-manager 2>/dev/null | grep -E 'z2f_' || echo "!! методы не видны в ubus"
+ubus -v list zapret-manager 2>/dev/null | grep -E 'z2[ft]_' || echo "!! методы не видны в ubus"
 echo "— статус —"
 ubus call zapret-manager z2f_status 2>&1 | head -c 600
 echo
