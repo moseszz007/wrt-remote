@@ -2544,8 +2544,11 @@ class RouterRepository(
 			fun marker(name: String): String? = lines.firstOrNull { it.startsWith("$name=") }?.substringAfter('=')
 			val available = marker("WRT_AVAIL") == "1"
 			val running = marker("WRT_RUN") == "1"
-			val done = marker("WRT_DONE") == "1"
-			val exitCode = marker("WRT_RC")?.trim()?.toIntOrNull()
+			val rawExit = marker("WRT_RC")?.trim()?.toIntOrNull()
+			// 128+ — подбор убит сигналом (нажат «Остановить»), это не ошибка.
+			val cancelled = rawExit != null && rawExit >= 128
+			val done = marker("WRT_DONE") == "1" && !cancelled
+			val exitCode = if (cancelled) null else rawExit
 			val outIndex = lines.indexOf("WRT_OUT_BEGIN")
 			val raw = if (outIndex >= 0) lines.drop(outIndex + 1).joinToString("\n") else ""
 			val (totalHosts, results) = parseZapret2FinderOutput(raw)
