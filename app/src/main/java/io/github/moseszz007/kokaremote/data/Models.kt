@@ -634,6 +634,26 @@ data class ZeroTierNetworkConfig(
 	val allowManaged: Boolean, val allowGlobal: Boolean, val allowDefault: Boolean, val allowDns: Boolean
 )
 
+data class Zapret2FinderRequest(
+	val builtin: Boolean = true,
+	val domains: List<String> = emptyList(),
+	val level: String = "veryquick",
+	val jobs: Int = 24,
+	val timeoutSec: Int = 3,
+	val maxFound: Int = 5
+)
+data class Zapret2FinderResult(val fixed: Int, val total: Int, val strategy: String)
+data class Zapret2FinderState(
+	val available: Boolean,
+	val running: Boolean,
+	val done: Boolean,
+	val exitCode: Int?,
+	val totalHosts: Int,
+	val results: List<Zapret2FinderResult>,
+	val log: String,
+	val error: String?
+)
+
 const val ZAPRET_NFQWS_ID = "__nfqws"
 
 data class ExecResult(

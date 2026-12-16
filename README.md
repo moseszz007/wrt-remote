@@ -2,7 +2,7 @@
 
 [![android](https://github.com/moseszz007/wrt-remote/actions/workflows/android.yml/badge.svg)](https://github.com/moseszz007/wrt-remote/actions/workflows/android.yml)
 
-**Скачать APK:** [WRT-Remote-0.23.0.apk](https://github.com/moseszz007/wrt-remote/releases/download/v0.23.0/WRT-Remote-0.23.0.apk)
+**Скачать APK:** [WRT-Remote-0.24.0.apk](https://github.com/moseszz007/wrt-remote/releases/download/v0.24.0/WRT-Remote-0.24.0.apk)
 
 Android-клиент для OpenWrt / LuCI в стиле темы **Koka**. Гибрид: нативные экраны
 на Jetpack Compose для ежедневных задач + WebView с LuCI для редких настроек.
@@ -35,6 +35,11 @@ Android-клиент для OpenWrt / LuCI в стиле темы **Koka**. Ги
 - **Автоподбор стратегии Zapret**: тест v1–vN или текущей, оценка по доступности
   сайтов, сортировка, отметка «лучшая» и применение в один тап. Тест идёт 5–10 минут
   в фоне на роутере.
+- **Подбор стратегий Zapret2**: запуск `zapret2-finder` на роутере (встроенный список
+  33 сайтов или свои домены, уровни veryquick/quick/standard/force), список найденных
+  стратегий с покрытием хостов и применение в один тап как UCI-стратегия `wrt_finder`
+  (blob-файлы подключаются автоматически, при желании остальные стратегии отключаются).
+  На время подбора Zapret2 останавливается и затем перезапускается.
 - **Профили Zapret**: Flowseal, отдельные стратегии YouTube + QUIC, Discord Dv,
   игровые Gv1–Gv4 и Xtreme, исключение устройств из Zapret.
 - **Списки доменов**: редактор `zapret-hosts-user*`, сохранение, восстановление исходного списка.

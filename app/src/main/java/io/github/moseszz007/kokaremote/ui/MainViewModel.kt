@@ -51,6 +51,9 @@ import io.github.moseszz007.kokaremote.data.ZapretProfilesState
 import io.github.moseszz007.kokaremote.data.ZapretStatus
 import io.github.moseszz007.kokaremote.data.SteerDevices
 import io.github.moseszz007.kokaremote.data.SteerDiagnostics
+import io.github.moseszz007.kokaremote.data.Zapret2FinderRequest
+import io.github.moseszz007.kokaremote.data.Zapret2FinderResult
+import io.github.moseszz007.kokaremote.data.Zapret2FinderState
 import io.github.moseszz007.kokaremote.data.ZapretSteerState
 import io.github.moseszz007.kokaremote.data.ZapretTelegramState
 import io.github.moseszz007.kokaremote.data.ZapretTestStatus
@@ -129,6 +132,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 	val steerDiag = MutableStateFlow<UiState<SteerDiagnostics>>(UiState.Idle)
 	val steerDevices = MutableStateFlow<UiState<SteerDevices>>(UiState.Idle)
 	val steerExtraBusy = MutableStateFlow(false)
+	val z2Finder = MutableStateFlow<Zapret2FinderState?>(null)
+	val z2FinderBusy = MutableStateFlow(false)
 	val dnsProxy = MutableStateFlow<DnsProxyConfig?>(null)
 	val dnsProxyBusy = MutableStateFlow(false)
 	val interfaceConfig = MutableStateFlow<IfaceConfig?>(null)
@@ -199,6 +204,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		zapretSteer.value = null
 		steerDiag.value = UiState.Idle
 		steerDevices.value = UiState.Idle
+		z2Finder.value = null
+		z2FinderBusy.value = false
 		dnsProxy.value = null
 		interfaceConfig.value = null
 		wifi.value = UiState.Idle
@@ -279,6 +286,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		zapretSteer.value = null
 		steerDiag.value = UiState.Idle
 		steerDevices.value = UiState.Idle
+		z2Finder.value = null
+		z2FinderBusy.value = false
 		dnsProxy.value = null
 		interfaceConfig.value = null
 		wifi.value = UiState.Idle
@@ -339,6 +348,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		zapretSteer.value = null
 		steerDiag.value = UiState.Idle
 		steerDevices.value = UiState.Idle
+		z2Finder.value = null
+		z2FinderBusy.value = false
 		dnsProxy.value = null
 		interfaceConfig.value = null
 		wifi.value = UiState.Idle
@@ -1058,6 +1069,81 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 				handleError(e)
 			} finally {
 				steerExtraBusy.value = false
+			}
+		}
+	}
+
+	fun refreshZapret2Finder() {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			try {
+				z2Finder.value = repo.zapret2FinderStatus(profile)
+			} catch (_: Exception) {
+				// Фоновое обновление: ошибки не показываем
+			}
+		}
+	}
+
+	fun startZapret2Finder(request: Zapret2FinderRequest) {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			z2FinderBusy.value = true
+			try {
+				repo.zapret2FinderStart(profile, request)
+				messages.emit("Подбор запущен")
+				refreshZapret2Finder()
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				z2FinderBusy.value = false
+			}
+		}
+	}
+
+	fun stopZapret2Finder() {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			z2FinderBusy.value = true
+			try {
+				repo.zapret2FinderStop(profile)
+				messages.emit("Подбор остановлен")
+				refreshZapret2Finder()
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				z2FinderBusy.value = false
+			}
+		}
+	}
+
+	fun applyZapret2Finder(strategy: String, exclusive: Boolean) {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			z2FinderBusy.value = true
+			try {
+				repo.zapret2FinderApply(profile, strategy, exclusive)
+				messages.emit("Стратегия применена (wrt_finder)")
+				refreshZapret2Finder()
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				z2FinderBusy.value = false
+			}
+		}
+	}
+
+	fun removeZapret2FinderStrategy() {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			z2FinderBusy.value = true
+			try {
+				repo.zapret2FinderRemove(profile)
+				messages.emit("Стратегия wrt_finder удалена")
+				refreshZapret2Finder()
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				z2FinderBusy.value = false
 			}
 		}
 	}

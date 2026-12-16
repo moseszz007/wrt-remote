@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
@@ -105,6 +106,7 @@ fun MainShell(
 	var showZapretMaintenance by remember { mutableStateOf(false) }
 	var showZapretMonitor by remember { mutableStateOf(false) }
 	var showZapretSteer by remember { mutableStateOf(false) }
+	var showZapret2Finder by remember { mutableStateOf(false) }
 	var showDnsProxy by remember { mutableStateOf(false) }
 	var askLogin by remember { mutableStateOf(vm.needsLogin()) }
 
@@ -208,6 +210,11 @@ fun MainShell(
 
 	if (showZapretSteer) {
 		ZapretSteerScreen(vm = vm, onBack = { showZapretSteer = false })
+		return
+	}
+
+	if (showZapret2Finder) {
+		Zapret2FinderScreen(vm = vm, onBack = { showZapret2Finder = false })
 		return
 	}
 
@@ -351,6 +358,7 @@ fun MainShell(
 					onZeroTier = { showZeroTier = true },
 					onLogs = { showLogs = true },
 					onZapret = { showZapret = true },
+					onZapret2Finder = { showZapret2Finder = true },
 					onDnsProxy = { showDnsProxy = true },
 					onSettings = { showSettings = true },
 					onSwitch = onSwitch,
@@ -414,6 +422,7 @@ private fun MoreScreen(
 	onZeroTier: () -> Unit,
 	onLogs: () -> Unit,
 	onZapret: () -> Unit,
+	onZapret2Finder: () -> Unit,
 	onDnsProxy: () -> Unit,
 	onSettings: () -> Unit,
 	onSwitch: () -> Unit,
@@ -431,6 +440,7 @@ private fun MoreScreen(
 		SectionTitle("Ещё")
 		MoreRow("Все настройки LuCI", "Полный интерфейс LuCI в теме Koka", Icons.Outlined.Language, onWeb)
 		MoreRow("Zapret Manager", "Запуск, стратегии и системные поправки", Icons.Outlined.Bolt, onZapret)
+		MoreRow("Подбор стратегий Zapret2", "Автопоиск обхода через zapret2-finder", Icons.Outlined.Explore, onZapret2Finder)
 		MoreRow("DNSProxy", "DNS over HTTPS, upstream и кэш", Icons.Outlined.Dns, onDnsProxy)
 		MoreRow("Диагностика", "Wi-Fi, задержка, WAN и параметры системы", Icons.Outlined.NetworkCheck, onDiagnostics)
 		MoreRow("DHCP и резервы", "Аренды и закрепление IP за MAC", Icons.Outlined.Devices, onDhcp)

@@ -2,6 +2,9 @@ package io.github.moseszz007.kokaremote.data
 
 import android.content.Context
 import kotlinx.coroutines.delay
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -2448,6 +2451,264 @@ class RouterRepository(
 		return result.stdout.ifBlank { "Готово" }
 	}
 
+	internal fun buildZapret2FinderArgs(req: Zapret2FinderRequest): String {
+		val allowedLevels = setOf("veryquick", "quick", "standard", "force")
+		if (req.level !in allowedLevels) {
+			throw IllegalArgumentException("неверный уровень: ${req.level}")
+		}
+		if (req.jobs !in 1..64) {
+			throw IllegalArgumentException("jobs должен быть от 1 до 64")
+		}
+		if (req.timeoutSec !in 1..30) {
+			throw IllegalArgumentException("timeoutSec должен быть от 1 до 30")
+		}
+		if (req.maxFound !in 1..20) {
+			throw IllegalArgumentException("maxFound должен быть от 1 до 20")
+		}
+		val normalized = LinkedHashSet<String>()
+		for (raw in req.domains) {
+			val domain = raw.trim().lowercase()
+			if (domain.isEmpty()) continue
+			if (domain.length > 253 || !ZAPRET2_DOMAIN_RE.matches(domain)) {
+				throw IllegalArgumentException("некорректный домен: $raw")
+			}
+			normalized.add(domain)
+		}
+		if (!req.builtin && normalized.isEmpty()) {
+			throw IllegalArgumentException("укажите домены или включите встроенный список")
+		}
+		val sb = StringBuilder("-j")
+		if (req.builtin) sb.append(" --builtin")
+		for (domain in normalized) {
+			sb.append(" -d ").append(domain)
+		}
+		sb.append(" --scan ").append(req.level)
+		sb.append(" --jobs ").append(req.jobs)
+		sb.append(" --timeout ").append(req.timeoutSec)
+		sb.append(" --max-found ").append(req.maxFound)
+		return sb.toString()
+	}
+
+	internal fun parseZapret2FinderOutput(raw: String): Pair<Int, List<Zapret2FinderResult>> {
+		val jsonStart = raw.lineSequence()
+			.mapIndexedNotNull { index, line -> if (line.startsWith("{")) index else null }
+			.firstOrNull() ?: return 0 to emptyList()
+		val jsonText = raw.lines().drop(jsonStart).joinToString("\n")
+		return runCatching {
+			val parsed = ZAPRET2_FINDER_JSON.decodeFromString(Zapret2FinderJson.serializer(), jsonText)
+			parsed.totalHosts to parsed.results.map { Zapret2FinderResult(it.fixed, it.total, it.strategy) }
+		}.getOrDefault(0 to emptyList())
+	}
+
+	internal fun zapret2FinderLog(raw: String): String {
+		val jsonStart = raw.lineSequence()
+			.mapIndexedNotNull { index, line -> if (line.startsWith("{")) index else null }
+			.firstOrNull()
+		val text = if (jsonStart == null) raw else raw.lines().take(jsonStart).joinToString("\n")
+		val trimmed = text.trim()
+		return if (trimmed.length <= 2000) trimmed else trimmed.takeLast(2000)
+	}
+
+	internal fun sanitizeZapret2Strategy(args: String): String? {
+		val normalized = args.trim()
+			.replace('\n', ' ')
+			.replace('\r', ' ')
+			.replace(Regex("\\s+"), " ")
+			.trim()
+		if (normalized.isEmpty()) return null
+		return if (ZAPRET2_STRATEGY_RE.matches(normalized)) normalized else null
+	}
+
+	internal fun zapret2BlobNames(args: String): List<String> {
+		val out = LinkedHashSet<String>()
+		ZAPRET2_BLOB_RE.findAll(args).forEach { m ->
+			val name = m.groupValues[1]
+			if (!name.startsWith("0x")) out.add(name)
+		}
+		return out.toList()
+	}
+
+	suspend fun zapret2FinderStatus(profile: RouterProfile): Zapret2FinderState {
+		val c = client(profile)
+		val script = """
+			if [ -x /opt/zapret2/zapret2-finder ] && [ -f /etc/init.d/zapret2 ]; then echo WRT_AVAIL=1; else echo WRT_AVAIL=0; fi
+			if pidof zapret2-finder >/dev/null 2>&1 || pgrep -f '^/opt/zapret2/zapret2-finder' >/dev/null 2>&1; then echo WRT_RUN=1; else echo WRT_RUN=0; fi
+			if [ -f /tmp/wrt-z2f.done ]; then echo WRT_DONE=1; else echo WRT_DONE=0; fi
+			echo "WRT_RC=$(cat /tmp/wrt-z2f.rc 2>/dev/null)"
+			echo WRT_OUT_BEGIN
+			cat /tmp/wrt-z2f.out 2>/dev/null
+		""".trimIndent()
+		return runCatching {
+			val res = c.exec("/bin/sh", "-c", script)
+			val lines = res.stdout.lines()
+			fun marker(name: String): String? = lines.firstOrNull { it.startsWith("$name=") }?.substringAfter('=')
+			val available = marker("WRT_AVAIL") == "1"
+			val running = marker("WRT_RUN") == "1"
+			val done = marker("WRT_DONE") == "1"
+			val exitCode = marker("WRT_RC")?.trim()?.toIntOrNull()
+			val outIndex = lines.indexOf("WRT_OUT_BEGIN")
+			val raw = if (outIndex >= 0) lines.drop(outIndex + 1).joinToString("\n") else ""
+			val (totalHosts, results) = parseZapret2FinderOutput(raw)
+			val log = zapret2FinderLog(raw)
+			val error = when {
+				!available -> "zapret2-finder не найден"
+				done && exitCode != 0 && results.isEmpty() -> "zapret2-finder завершился с ошибкой (код ${exitCode ?: "?"})"
+				else -> null
+			}
+			Zapret2FinderState(
+				available = available,
+				running = running,
+				done = done,
+				exitCode = exitCode,
+				totalHosts = totalHosts,
+				results = results,
+				log = log,
+				error = error
+			)
+		}.getOrElse {
+			Zapret2FinderState(
+				available = false,
+				running = false,
+				done = false,
+				exitCode = null,
+				totalHosts = 0,
+				results = emptyList(),
+				log = "",
+				error = null
+			)
+		}
+	}
+
+	suspend fun zapret2FinderStart(profile: RouterProfile, request: Zapret2FinderRequest) {
+		val c = client(profile)
+		val status = zapret2FinderStatus(profile)
+		if (!status.available) {
+			throw IllegalStateException("zapret2-finder не найден — установите Zapret2")
+		}
+		if (status.running) {
+			throw IllegalStateException("подбор уже идёт")
+		}
+		val args = buildZapret2FinderArgs(request)
+		val script = "rm -f /tmp/wrt-z2f.out /tmp/wrt-z2f.rc /tmp/wrt-z2f.done; " +
+			"nohup sh -c '/opt/zapret2/zapret2-finder $args > /tmp/wrt-z2f.out 2>&1; " +
+			"echo $? > /tmp/wrt-z2f.rc; sleep 1; /etc/init.d/zapret2 restart >/dev/null 2>&1; " +
+			"touch /tmp/wrt-z2f.done' >/dev/null 2>&1 </dev/null &"
+		val result = c.exec("/bin/sh", "-c", script)
+		if (result.code != 0) {
+			throw IllegalStateException(result.stderr.ifBlank { "не удалось запустить подбор" })
+		}
+	}
+
+	suspend fun zapret2FinderStop(profile: RouterProfile) {
+		val c = client(profile)
+		val script = """
+			for p in ${'$'}(pidof zapret2-finder 2>/dev/null) ${'$'}(pgrep -f '^/opt/zapret2/zapret2-finder' 2>/dev/null); do kill ${'$'}p 2>/dev/null; done
+			sleep 1
+			for p in ${'$'}(pidof zapret2-finder 2>/dev/null) ${'$'}(pgrep -f '^/opt/zapret2/zapret2-finder' 2>/dev/null); do kill -9 ${'$'}p 2>/dev/null; done
+			for p in $(ps w | awk '/nfqws2/ && /--qnum=/ && !/awk/ {print ${'$'}1}'); do kill -9 ${'$'}p 2>/dev/null; done
+			for t in $(nft list tables 2>/dev/null | awk '/zapret2_finder_/ {print ${'$'}3}'); do nft delete table inet ${'$'}t 2>/dev/null; done
+			rm -f /tmp/wrt-z2f.out /tmp/wrt-z2f.rc /tmp/wrt-z2f.done
+			/etc/init.d/zapret2 restart >/dev/null 2>&1
+		""".trimIndent()
+		c.exec("/bin/sh", "-c", script)
+	}
+
+	suspend fun zapret2FinderApply(profile: RouterProfile, strategy: String, exclusive: Boolean): String {
+		val c = client(profile)
+		val clean = sanitizeZapret2Strategy(strategy) ?: throw IllegalArgumentException("некорректная стратегия")
+		val sections = uciSectionMap(c, "zapret2")
+		for (name in zapret2BlobNames(clean)) {
+			// fake_default_tls / fake_default_quic и т.п. — встроенные блобы nfqws2, регистрировать не нужно.
+			if (name.startsWith("fake_default_")) continue
+			val exact = sections.entries.firstOrNull { (key, obj) ->
+				obj.str(".type") == "blob" && (key == name || obj.str(".name") == name)
+			}
+			if (exact != null) {
+				uciSet(c, "zapret2", name, buildJsonObject { put("enabled", "1") })
+				continue
+			}
+			// Секция с тем же файлом, но другим именем: имя секции = имя блоба в nfqws2,
+			// поэтому создаём отдельную секцию с точным именем.
+			val existingPath = sections.entries.firstOrNull { (_, obj) ->
+				obj.str(".type") == "blob" && (
+					obj.str("path")?.endsWith("/$name.bin") == true ||
+						obj.str("path")?.endsWith("/$name") == true
+					)
+			}?.value?.str("path")
+			val path = existingPath ?: listOf(
+				"/opt/zapret2/files/fake/$name.bin",
+				"/opt/zapret2/files/fake/$name"
+			).firstOrNull { p ->
+				c.exec("/bin/sh", "-c", "test -f '$p'").code == 0
+			} ?: throw IllegalStateException("не найден blob $name")
+			c.ubus("uci", "add", buildJsonObject {
+				put("config", "zapret2")
+				put("type", "blob")
+				put("name", name)
+			})
+			uciSet(c, "zapret2", name, buildJsonObject {
+				put("path", path)
+				put("enabled", "1")
+			})
+		}
+		if (exclusive) {
+			for ((key, obj) in sections) {
+				if (obj.str(".type") != "strategy") continue
+				val section = obj.str(".name") ?: key
+				if (section == "wrt_finder") continue
+				if (obj.str("enabled") == "0") continue
+				uciSet(c, "zapret2", section, buildJsonObject { put("enabled", "0") })
+			}
+		}
+		runCatching {
+			c.ubus("uci", "delete", buildJsonObject {
+				put("config", "zapret2")
+				put("section", "wrt_finder")
+			})
+		}
+		c.ubus("uci", "add", buildJsonObject {
+			put("config", "zapret2")
+			put("type", "strategy")
+			put("name", "wrt_finder")
+		})
+		uciSet(c, "zapret2", "wrt_finder", buildJsonObject {
+			put("enabled", "1")
+			put("port", "80,443")
+			putJsonArray("protocol") { add(JsonPrimitive("tcp")) }
+			putJsonArray("filter_l3") { add(JsonPrimitive("ipv4")) }
+			putJsonArray("filter_l7") {
+				add(JsonPrimitive("tls"))
+				add(JsonPrimitive("http"))
+			}
+			put("script", clean)
+		})
+		c.ubus("uci", "commit", buildJsonObject { put("config", "zapret2") })
+		val restarted = runCatching {
+			c.ubus("zapret-manager", "zapret2_action", buildJsonObject { put("action", "restart") })
+		}.isSuccess
+		if (!restarted) {
+			runCatching { c.exec("/etc/init.d/zapret2", "restart") }
+		}
+		return "wrt_finder"
+	}
+
+	suspend fun zapret2FinderRemove(profile: RouterProfile) {
+		val c = client(profile)
+		runCatching {
+			c.ubus("uci", "delete", buildJsonObject {
+				put("config", "zapret2")
+				put("section", "wrt_finder")
+			})
+		}
+		c.ubus("uci", "commit", buildJsonObject { put("config", "zapret2") })
+		val restarted = runCatching {
+			c.ubus("zapret-manager", "zapret2_action", buildJsonObject { put("action", "restart") })
+		}.isSuccess
+		if (!restarted) {
+			runCatching { c.exec("/etc/init.d/zapret2", "restart") }
+		}
+	}
+
 	suspend fun backup(profile: RouterProfile): ByteArray {
 		val c = client(profile)
 		val result = c.exec("sysupgrade", "-b", "/tmp/koka-backup.tar.gz")
@@ -2497,6 +2758,24 @@ class RouterRepository(
 		val disabled: Boolean
 	)
 }
+
+@Serializable
+private data class Zapret2FinderJson(
+	@SerialName("total_hosts") val totalHosts: Int = 0,
+	val results: List<Zapret2FinderJsonResult> = emptyList()
+)
+
+@Serializable
+private data class Zapret2FinderJsonResult(
+	val fixed: Int = 0,
+	val total: Int = 0,
+	val strategy: String = ""
+)
+
+private val ZAPRET2_FINDER_JSON = Json { ignoreUnknownKeys = true; isLenient = true }
+private val ZAPRET2_DOMAIN_RE = Regex("^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$")
+private val ZAPRET2_STRATEGY_RE = Regex("^[A-Za-z0-9_=:.,/@+\\- ]+$")
+private val ZAPRET2_BLOB_RE = Regex("blob=([A-Za-z0-9_][A-Za-z0-9_.-]*)")
 
 private data class RawProc(
 	val pid: Int,
