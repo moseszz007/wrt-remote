@@ -145,9 +145,9 @@ if ! grep -q "'require rpc';" "$JS"; then
 	' "$JS" > "$T" && mv "$T" "$JS" || ERR=1
 	echo "· zapret2.js: require rpc добавлен"
 fi
-if ! grep -q "WRT-Remote z2f" "$JS"; then
+# 5a. rpc-объявления после require
+if ! grep -q "var z2fStatus = rpc.declare" "$JS"; then
 	backup "$JS"
-	# 5a. rpc-объявления после require
 	awk -v F="$SRC/z2f-rpc.js" '
 		/require zapret-manager\.common as zm/ && !d {
 			print
@@ -158,16 +158,30 @@ if ! grep -q "WRT-Remote z2f" "$JS"; then
 		}
 		{ print }
 	' "$JS" > "$T" && mv "$T" "$JS" || ERR=1
-	# 5b. карточка перед renderCards
-	awk -v F="$SRC/z2f-card.js" '
-		/^\t\tfunction renderCards\(d\) \{/ && !d {
+	echo "· zapret2.js: rpc-объявления добавлены"
+else
+	echo "· zapret2.js: rpc-объявления уже есть"
+fi
+# 5b. карточка перед renderCards: вставить или заменить прежнюю версию
+backup "$JS"
+awk -v F="$SRC/z2f-card.js" '
+	/\/\* WRT-Remote z2f: карточка/ { skip = 1; next }
+	/^\t\tfunction renderCards\(d\) \{/ {
+		if (skip || !d) {
 			while ((getline l < F) > 0) print l
 			close(F)
+			skip = 0
 			d = 1
 		}
-		{ print }
-	' "$JS" > "$T" && mv "$T" "$JS" || ERR=1
-	# 5c. вставка карточки в панель Zapret2 и обновление при открытии
+		print
+		next
+	}
+	skip { next }
+	{ print }
+' "$JS" > "$T" && mv "$T" "$JS" || ERR=1
+echo "· zapret2.js: карточка обновлена"
+# 5c. вставка карточки в панель Zapret2 и обновление при открытии
+if ! grep -q "z2FinderCard(view)" "$JS"; then
 	awk '
 		{ print }
 		/if \(!view\.z2ConfCard\) view\.z2ConfCard = z2ConfCard\(view\);/ && !a {
@@ -183,9 +197,9 @@ if ! grep -q "WRT-Remote z2f" "$JS"; then
 			c = 1
 		}
 	' "$JS" > "$T" && mv "$T" "$JS" || ERR=1
-	echo "· zapret2.js: карточка добавлена"
+	echo "· zapret2.js: карточка подключена к панели"
 else
-	echo "· zapret2.js: уже установлено"
+	echo "· zapret2.js: карточка уже подключена"
 fi
 
 rm -f "$T"

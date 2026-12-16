@@ -2,7 +2,7 @@
 		function z2FinderCard(view) {
 			var builtin = true, level = 'veryquick', exclusive = true, busy = false, st = null, timer = null, startedAt = 0;
 			var msg = E('p', { 'class': 'zm-hint zm-z2-sum' });
-			var pre = E('pre', { 'class': 'zm-log', 'style': 'margin:8px 0 0' });
+			var pre = E('pre', { 'class': 'zm-log zm-show', 'style': 'margin:8px 0 0;max-height:160px;overflow:auto;white-space:pre-wrap' });
 			var resBox = E('div', {});
 			var domains = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'style': 'width:100%;box-sizing:border-box', 'placeholder': 'rutracker.org, youtube.com', 'input': function() { sync(); } });
 			var lvl = E('select', { 'class': 'cbi-input-select', 'change': function() { level = lvl.value; } }, [
@@ -44,26 +44,52 @@
 				cbBuiltin.disabled = busy || run;
 				cbExcl.disabled = busy || run;
 			}
+			function statusText() {
+				if (!st) return '';
+				if (running()) {
+					var lines = String(st.log || '').split('\n').filter(function(x) { return x && x.charAt(0) !== '='; });
+					var last = lines.length ? lines[lines.length - 1].replace(/^\*\s*/, '') : '';
+					var tested = String(st.log || '').match(/\*\s*testing\s+(\d+)\s+strategies/);
+					return 'Идёт подбор… ' + Math.floor((Date.now() - startedAt) / 1000) + ' с' + (last ? ' · ' + last : '') + (tested ? '' : '');
+				}
+				return '';
+			}
 			function drawResults() {
 				resBox.innerHTML = '';
 				if (!st) return;
 				if (st.available === false) { say('zapret2-finder не найден — нужен установленный Zapret2.', true); pre.style.display = 'none'; return; }
 				if (st.error && !running()) say(st.error, true);
-				else if (running()) say('Идёт подбор… ' + Math.floor((Date.now() - startedAt) / 1000) + ' с');
+				else if (running()) say(statusText());
+				else if (st.done) {
+					var tm = String(st.log || '').match(/\*\s*testing\s+(\d+)\s+strategies/);
+					var testedCount = tm ? tm[1] : '';
+					var cnt = (st.results || []).length;
+					say('Подбор завершён' + (testedCount ? ': проверено стратегий ' + testedCount : '') + (st.total_hosts ? ', заблокированных хостов ' + st.total_hosts : '') + ', найдено ' + cnt + '.');
+				}
 				else say('');
 				var lg = String(st.log || '');
-				pre.style.display = lg ? '' : 'none';
-				pre.textContent = lg.split('\n').slice(-15).join('\n');
+				pre.style.display = lg ? 'block' : 'none';
+				pre.textContent = lg.split('\n').slice(-18).join('\n');
+				pre.scrollTop = pre.scrollHeight;
 				if (!(st.done && !running())) return;
-				var rs = st.results || [];
+				var rs = (st.results || []).slice().sort(function(a, b) {
+					if (b.fixed !== a.fixed) return b.fixed - a.fixed;
+					return (b.total || 0) - (a.total || 0);
+				});
 				if (!rs.length) {
-					resBox.appendChild(E('p', { 'class': 'zm-hint' }, 'Рабочих стратегий не найдено. Попробуйте уровень повыше или другие домены.'));
+					resBox.appendChild(E('p', { 'class': 'zm-hint' }, 'Рабочих стратегий не найдено. Попробуйте уровень повыше (стандартно/полно) или другие домены.'));
 					return;
 				}
-				resBox.appendChild(E('p', { 'class': 'zm-hint' }, 'Найдено стратегий: ' + rs.length + (st.total_hosts ? ' (проверено хостов: ' + st.total_hosts + ')' : '')));
-				rs.forEach(function(r) {
+				var best = rs[0];
+				resBox.appendChild(E('div', { 'style': 'margin-top:8px;padding:8px 0;border-top:1px solid rgba(128,128,128,.25)' }, [
+					E('p', { 'class': 'zm-hint' }, 'Лучшая стратегия (' + best.fixed + ' из ' + best.total + ' хостов):'),
+					E('code', { 'style': 'display:block;white-space:pre-wrap;word-break:break-all;font-size:12px;margin:4px 0' }, String(best.strategy || '')),
+					E('button', { 'class': 'cbi-button cbi-button-positive', 'click': function() { doApply(best.strategy); } }, 'Применить лучшую')
+				]));
+				resBox.appendChild(E('p', { 'class': 'zm-hint', 'style': 'margin-top:6px' }, 'Все найденные стратегии (от лучшей к худшей):'));
+				rs.forEach(function(r, i) {
 					resBox.appendChild(E('div', { 'style': 'border-top:1px solid rgba(128,128,128,.25);padding:8px 0' }, [
-						E('div', { 'class': 'zm-hint' }, 'Исправлено ' + r.fixed + ' из ' + r.total + ' хостов'),
+						E('div', { 'class': 'zm-hint' }, (i === 0 ? '★ Лучшая · ' : '') + 'Исправлено ' + r.fixed + ' из ' + r.total + ' хостов'),
 						E('code', { 'style': 'display:block;white-space:pre-wrap;word-break:break-all;font-size:12px;margin:4px 0' }, String(r.strategy || '')),
 						E('button', { 'class': 'cbi-button cbi-button-action', 'click': function() { doApply(r.strategy); } }, 'Применить')
 					]));
@@ -134,9 +160,11 @@
 				});
 			}
 			view.z2FinderLoad = function() { load(); };
+			// Опрашиваем всегда, пока карточка на странице: так видно и старт из приложения,
+			// и паузу после завершения finder-а, пока перезапускается Zapret2 и ставится .done.
 			timer = setInterval(function() {
 				if (!document.body.contains(node)) { clearInterval(timer); timer = null; return; }
-				if (running()) load();
+				load();
 			}, 2000);
 			load();
 			return node;
