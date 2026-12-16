@@ -133,6 +133,18 @@ else
 fi
 
 # 5. JS: zapret2.js
+# 5.0. объявить зависимость rpc (нужна для z2f-* rpc.declare)
+if ! grep -q "'require rpc';" "$JS"; then
+	backup "$JS"
+	awk '
+		{ print }
+		/require zapret-manager\.common as zm/ && !d {
+			print "'\''require rpc'\'';"
+			d = 1
+		}
+	' "$JS" > "$T" && mv "$T" "$JS" || ERR=1
+	echo "· zapret2.js: require rpc добавлен"
+fi
 if ! grep -q "WRT-Remote z2f" "$JS"; then
 	backup "$JS"
 	# 5a. rpc-объявления после require
