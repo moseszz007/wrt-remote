@@ -289,7 +289,7 @@ awk -v F1="$SRC/z2f-card.js" -v F2="$SRC/z2t-card.js" '
 ' "$JS" > "$T" && mv "$T" "$JS" || ERR=1
 echo "· zapret2.js: карточки обновлены"
 # 5c. вставка карточки в панель Zapret2 и обновление при открытии
-if ! grep -q "z2FinderCard(view)" "$JS"; then
+if ! grep -q "view\.z2FinderCard" "$JS"; then
 	awk '
 		{ print }
 		/if \(!view\.z2ConfCard\) view\.z2ConfCard = z2ConfCard\(view\);/ && !a {
@@ -310,7 +310,7 @@ else
 	echo "· zapret2.js: карточка уже подключена"
 fi
 # 5d. подключение карточки теста стратегий
-if ! grep -q "z2StrategyTestCard(view)" "$JS"; then
+if ! grep -q "view\.z2TestCard" "$JS"; then
 	awk '
 		{ print }
 		/if \(!view\.z2FinderCard\) view\.z2FinderCard = z2FinderCard\(view\);/ && !a {
@@ -342,7 +342,7 @@ grep -q "z2f_status() { _zmL zapret" "$BE" || { echo "!! нет обёрток �
 grep -q "z2f_start)" "$RPCD" || { echo "!! нет диспетчера в rpcd"; fail=1; }
 grep -q '"z2f_apply"' "$ACL" || { echo "!! нет ACL"; fail=1; }
 grep -q "z2FinderCard" "$JS" || { echo "!! нет карточки в zapret2.js"; fail=1; }
-grep -q "z2StrategyTestCard" "$JS" || { echo "!! нет карточки теста в zapret2.js"; fail=1; }
+grep -q "view\.z2TestCard" "$JS" || { echo "!! нет карточки теста в zapret2.js"; fail=1; }
 grep -q "z2t_status" "$MOD" || { echo "!! нет z2t-функций в mod/zapret.sh"; fail=1; }
 grep -q "z2t_status() { _zmL zapret" "$BE" || { echo "!! нет z2t-обёрток в backend.sh"; fail=1; }
 grep -q "z2t_start)" "$RPCD" || { echo "!! нет z2t-диспетчера в rpcd"; fail=1; }
