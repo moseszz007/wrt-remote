@@ -6,9 +6,10 @@
 			var resBox = E('div', {});
 			var domains = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'style': 'width:100%;box-sizing:border-box', 'placeholder': 'rutracker.org, instagram.com', 'input': function() { sync(); } });
 			var modeSel = E('select', { 'class': 'cbi-input-select', 'change': function() { mode = modeSel.value; drawResults(); sync(); } }, [
-				E('option', { 'value': 'all' }, 'Все сайты'),
-				E('option', { 'value': 'youtube' }, 'YouTube'),
-				E('option', { 'value': 'custom' }, 'Свои сайты'),
+				E('option', { 'value': 'all' }, 'Все сайты (общие стратегии v/V/Default)'),
+				E('option', { 'value': 'youtube' }, 'YouTube (стратегии Yt/Yv/YT_*)'),
+				E('option', { 'value': 'discord' }, 'Discord (стратегии Discord*)'),
+				E('option', { 'value': 'custom' }, 'Свои сайты (общие стратегии)'),
 				E('option', { 'value': 'current' }, 'Текущая конфигурация')
 			]);
 			modeSel.value = mode;
@@ -22,7 +23,7 @@
 			var clrB = E('button', { 'class': 'cbi-button', 'click': doClear }, 'Очистить результаты');
 			var node = E('div', { 'class': 'zm-card zm-z2-editor zm-z2-test' }, [
 				E('h3', {}, 'Тест стратегий Zapret2'),
-				E('p', { 'class': 'zm-hint' }, 'Перебирает стратегии из /etc/config/zapret2: по очереди включает одну, перезапускает Zapret2 и проверяет доступность сайтов. В конце возвращает исходные настройки и показывает, какая стратегия открыла больше сайтов.'),
+				E('p', { 'class': 'zm-hint' }, 'Перебирает стратегии из /etc/config/zapret2: по очереди включает одну, перезапускает Zapret2 и проверяет доступность сайтов. В конце возвращает исходные настройки и показывает, какая стратегия открыла больше сайтов. Стратегии делятся по категориям: «Все сайты»/«Свои сайты» — общие (v/V/Default/…), «YouTube» — стратегии с hostlist YouTube (Yt/Yv/YT_*), «Discord» — Discord-стратегии; UDP/QUIC-стратегии пропускаются (проверка идёт по HTTPS/TCP).'),
 				E('div', { 'style': 'margin:6px 0' }, [ E('span', { 'class': 'zm-hint' }, 'Что проверять: '), modeSel ]),
 				E('div', { 'id': 'z2t-dom-wrap', 'style': 'margin:6px 0' }, [
 					E('div', { 'class': 'zm-hint' }, 'Свои сайты (через запятую, пробел или строку):'),
@@ -38,7 +39,7 @@
 			function running() { return !!(st && st.running); }
 			function parseDomains() { return String(domains.value || '').split(/[\s,;]+/).map(function(x) { return x.trim().toLowerCase(); }).filter(function(x) { return x; }); }
 			function labelOf(name) { return name === 'current' ? 'Текущие стратегии' : name; }
-			function modeLabel(m) { return ({ all: 'все сайты', youtube: 'YouTube', custom: 'свои сайты', current: 'текущая конфигурация' })[m] || m || ''; }
+			function modeLabel(m) { return ({ all: 'все сайты · общие стратегии', youtube: 'YouTube · стратегии YouTube', discord: 'Discord · стратегии Discord', custom: 'свои сайты · общие стратегии', current: 'текущая конфигурация' })[m] || m || ''; }
 			function sync() {
 				var run = running();
 				var avail = !st || st.available !== false;

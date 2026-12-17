@@ -2791,7 +2791,7 @@ class RouterRepository(
 	) {
 		val normalizedMode = mode.trim().lowercase()
 		val normalizedScope = scope.trim().lowercase()
-		require(normalizedMode in setOf("all", "youtube", "custom", "current")) {
+		require(normalizedMode in setOf("all", "youtube", "discord", "custom", "current")) {
 			"неизвестный режим теста: $mode"
 		}
 		require(normalizedScope in setOf("all", "on")) {

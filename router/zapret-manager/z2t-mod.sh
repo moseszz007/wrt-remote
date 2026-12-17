@@ -68,7 +68,7 @@ z2t_start() {
 	local mode="$1" scope="${2:-all}" domains="$3" d ndom=0 wd
 	[ -x "$Z2T_WORKER" ] && [ -f "$Z2T_INIT" ] && [ -f "$Z2T_CONF" ] || { echo '{"error":"тест стратегий Zapret2 не установлен — запустите install.sh"}'; return 1; }
 	_z2t_run && { echo '{"error":"тест уже идёт"}'; return 1; }
-	case "$mode" in all|youtube|custom|current) ;; *) echo '{"error":"неверный режим теста"}'; return 1 ;; esac
+	case "$mode" in all|youtube|discord|custom|current) ;; *) echo '{"error":"неверный режим теста"}'; return 1 ;; esac
 	case "$scope" in all|on) ;; *) scope=all ;; esac
 	mkdir -p "$Z2T_DIR"
 	# если прошлый запуск был прерван — сначала вернуть исходные enabled

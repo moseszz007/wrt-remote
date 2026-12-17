@@ -295,11 +295,19 @@ private fun ParamsCard(
 			ModeChip("Все сайты", "all", mode, controlsEnabled, onMode)
 			ModeChip("YouTube", "youtube", mode, controlsEnabled, onMode)
 		}
+		Spacer(Modifier.height(6.dp))
 		Row(
 			modifier = Modifier.fillMaxWidth(),
 			horizontalArrangement = Arrangement.spacedBy(8.dp)
 		) {
+			ModeChip("Discord", "discord", mode, controlsEnabled, onMode)
 			ModeChip("Свои сайты", "custom", mode, controlsEnabled, onMode)
+		}
+		Spacer(Modifier.height(6.dp))
+		Row(
+			modifier = Modifier.fillMaxWidth(),
+			horizontalArrangement = Arrangement.spacedBy(8.dp)
+		) {
 			ModeChip("Текущая", "current", mode, controlsEnabled, onMode)
 		}
 

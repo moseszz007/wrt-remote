@@ -28,14 +28,14 @@ backup() {
 	[ -f "$BK/$n" ] || cp -f "$1" "$BK/$n"
 }
 
-# 1. mod/zapret.sh: функции z2f_*
-if ! grep -q "WRT-Remote z2f" "$MOD"; then
-	backup "$MOD"
-	cat "$SRC/z2f-mod.sh" >> "$MOD" || ERR=1
-	echo "· mod/zapret.sh: функции добавлены"
-else
-	echo "· mod/zapret.sh: уже установлено"
+# 1. mod/zapret.sh: функции z2f_* и z2t_* (блоки в конце файла; обновляем целиком)
+backup "$MOD"
+if grep -q "^# WRT-Remote z2f\|^# WRT-Remote z2t" "$MOD"; then
+	awk '/^# WRT-Remote z2f|^# WRT-Remote z2t/ { exit } { print }' "$MOD" > "$T" && mv "$T" "$MOD" || ERR=1
 fi
+cat "$SRC/z2f-mod.sh" >> "$MOD" || ERR=1
+cat "$SRC/z2t-mod.sh" >> "$MOD" || ERR=1
+echo "· mod/zapret.sh: функции z2f/z2t обновлены"
 
 # 2. backend.sh: обёртки _zmL и case в _zm_run_cmd
 if ! grep -q "z2f_status() { _zmL zapret" "$BE"; then
@@ -133,13 +133,6 @@ else
 fi
 
 # 4b. z2t: тест стратегий Zapret2 (фоновый перебор UCI-стратегий)
-if ! grep -q "WRT-Remote z2t" "$MOD"; then
-	backup "$MOD"
-	cat "$SRC/z2t-mod.sh" >> "$MOD" || ERR=1
-	echo "· mod/zapret.sh: z2t-функции добавлены"
-else
-	echo "· mod/zapret.sh: z2t уже установлено"
-fi
 cp -f "$SRC/z2t-worker.sh" /opt/zapret-manager-luci/z2t-worker.sh || ERR=1
 chmod 755 /opt/zapret-manager-luci/z2t-worker.sh 2>/dev/null
 echo "· z2t-worker.sh установлен"

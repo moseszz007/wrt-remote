@@ -2,7 +2,7 @@
 
 [![android](https://github.com/moseszz007/wrt-remote/actions/workflows/android.yml/badge.svg)](https://github.com/moseszz007/wrt-remote/actions/workflows/android.yml)
 
-**Скачать APK:** [WRT-Remote-0.25.0.apk](https://github.com/moseszz007/wrt-remote/releases/download/v0.25.0/WRT-Remote-0.25.0.apk)
+**Скачать APK:** [WRT-Remote-0.26.0.apk](https://github.com/moseszz007/wrt-remote/releases/download/v0.26.0/WRT-Remote-0.26.0.apk)
 
 Android-клиент для OpenWrt / LuCI в стиле темы **Koka**. Гибрид: нативные экраны
 на Jetpack Compose для ежедневных задач + WebView с LuCI для редких настроек.
@@ -45,11 +45,14 @@ Android-клиент для OpenWrt / LuCI в стиле темы **Koka**. Ги
   `wrt_finder`, остановка. Общие состояние и файлы `/tmp/wrt-z2f.*` с приложением.
   Установка в панель — `router/zapret-manager/install.sh` (см. раздел ниже).
 - **Тест стратегий Zapret2** (как «Тест стратегий» у Zapret v1, но для стратегий
-  `/etc/config/zapret2`): режимы «Все сайты», «YouTube», «Свои сайты», «Текущая
+  `/etc/config/zapret2`): режимы «Все сайты» (общие стратегии v/V/Default/…),
+  «YouTube» (только стратегии с hostlist YouTube: Yt, Yv*, YT_*, youtube),
+  «Discord» (Discord-стратегии), «Свои сайты» (общие стратегии), «Текущая
   конфигурация»; перебор стратегий по очереди с перезапуском Zapret2 и проверкой
-  сайтов, рейтинг «сколько сайтов открылось», выбор и применение лучшей (в конце
-  исходные enabled восстанавливаются). Работает в веб-админке (карточка на
-  странице Zapret2) и в приложении (экран «Тест стратегий Zapret2»).
+  сайтов (UDP/QUIC-стратегии пропускаются, проверка по HTTPS/TCP), рейтинг
+  «сколько сайтов открылось», выбор и применение лучшей (в конце исходные enabled
+  восстанавливаются). Работает в веб-админке (карточка на странице Zapret2) и в
+  приложении (экран «Тест стратегий Zapret2»).
 - **Профили Zapret**: Flowseal, отдельные стратегии YouTube + QUIC, Discord Dv,
   игровые Gv1–Gv4 и Xtreme, исключение устройств из Zapret.
 - **Списки доменов**: редактор `zapret-hosts-user*`, сохранение, восстановление исходного списка.

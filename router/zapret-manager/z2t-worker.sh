@@ -13,6 +13,7 @@ STOP="$Z/stop"
 DONE="$Z/done"
 TMP="$Z/tmp"
 SUITE_URL="https://raw.githubusercontent.com/hyperion-cs/dpi-checkers/refs/heads/main/ru/tcp-16-20/suite.v2.json"
+DISCORD_DOMAINS="discord.com discordapp.com discord.gg discord.media discordapp.net cdn.discordapp.com media.discordapp.net gateway.discord.gg images-ext-1.discordapp.net support.discord.com"
 YT_DOMAINS="youtu.be youtube.com i.ytimg.com i9.ytimg.com yt3.ggpht.com yt4.ggpht.com googleapis.com jnn-pa.googleapis.com googleusercontent.com signaler-pa.youtube.com youtubei.googleapis.com manifest.googlevideo.com yt3.googleusercontent.com rr4---sn-q4flrnsl.googlevideo.com rr5---sn-n8v7knez.googlevideo.com rr2---sn-q4fl6ndl.googlevideo.com rr1---sn-q4fl6n6y.googlevideo.com rr1---sn-4axm-n8vs.googlevideo.com rr2---sn-hgn7ynek.googlevideo.com rr14---sn-n8v7kn7r.googlevideo.com rr16---sn-axq7sn76.googlevideo.com rr4---sn-jvhnu5g-c35d.googlevideo.com rr1---sn-8ph2xajvh-5xge.googlevideo.com rr1---sn-xguxaxjvh-gufl.googlevideo.com rr1---sn-gvnuxaxjvh-5gie.googlevideo.com rr1---sn-gvnuxaxjvh-o8ge.googlevideo.com rr5---sn-gvnuxaxjvh-n8vk.googlevideo.com rr10---sn-gvnuxaxjvh-304z.googlevideo.com rr12---sn-gvnuxaxjvh-bvwz.googlevideo.com rr1---sn-ug5onuxaxjvh-p3ul.googlevideo.com rr1---sn-ug5onuxaxjvh-n8v6.googlevideo.com rr1---sn-u5uuxaxjvhg0-ocje.googlevideo.com"
 
 mkdir -p "$Z"
@@ -55,6 +56,9 @@ EOF
 			;;
 		youtube)
 			for d in $YT_DOMAINS; do printf '%s|https://%s/\n' "$d" "$d" >> "$TMP.urls"; done
+			;;
+		discord)
+			for d in $DISCORD_DOMAINS; do printf '%s|https://%s/\n' "$d" "$d" >> "$TMP.urls"; done
 			;;
 		custom)
 			for d in $(cat "$Z/domains" 2>/dev/null); do
@@ -123,7 +127,7 @@ finish() {
 		awk -F'|' '{ printf "%d\t%s|%s|%s\n", $2, $1, $2, $3 }' "$raw" | sort -k1,1nr | cut -f2- > "$RES.s"
 		mv -f "$RES.s" "$RES"
 	fi
-	rm -f "$raw" "$TMP.urls" "$TMP.urls2" "$TMP.ok" "$Z/candidates"
+	rm -f "$raw" "$TMP.urls" "$TMP.urls2" "$TMP.ok" "$Z/candidates" "$Z/cand.raw"
 	echo "$1" > "$Z/rc"
 	touch "$DONE"
 	rm -f "$Z/run.pid"
@@ -158,23 +162,73 @@ for n in $(get_strategies); do
 	printf '%s|%s\n' "$n" "$en" >> "$BAK"
 done
 if [ "$SCOPE" = "on" ]; then
-	awk -F'|' '$2 == 1 { print $1 }' "$BAK" > "$Z/candidates"
+	awk -F'|' '$2 == 1 { print $1 }' "$BAK" > "$Z/cand.raw"
 else
-	cut -d'|' -f1 "$BAK" > "$Z/candidates"
+	cut -d'|' -f1 "$BAK" > "$Z/cand.raw"
 fi
+
+# Категория стратегии по её реальным фильтрам в UCI:
+#   youtube — hostlist list_hosts_youtube (Yt, Yv*, YT_*, youtube)
+#   discord — hostlist list_hosts_discord / filter_l7 discord / имя discord
+#   games   — имя game*
+#   service — DoH/DNS (не тестируем через curl)
+#   general — общие (v*, V_circular, alt*, Default_*, MAIN_TLS_v1, Routerich_*, default)
+#   udp     — только UDP/QUIC (curl проверяет TCP, такие пропускаем)
+_z2t_classify() {
+	local n="$1" proto hl h l7 nm eyt=0 edc=0
+	proto="$(uci -q get "zapret2.$n.protocol" 2>/dev/null)"
+	[ -n "$proto" ] || proto="tcp"
+	case " $proto " in *" tcp "*) ;; *) echo udp; return 0 ;; esac
+	hl="$(uci -q get "zapret2.$n.hostlist" 2>/dev/null)"
+	for h in $hl; do
+		[ -n "$(uci -q get "zapret2.$h.path" 2>/dev/null)" ] || continue
+		case "$h" in
+			list_hosts_youtube) eyt=1 ;;
+			list_hosts_discord) edc=1 ;;
+		esac
+	done
+	l7="$(uci -q get "zapret2.$n.filter_l7" 2>/dev/null | tr 'A-Z' 'a-z')"
+	nm="$(printf '%s' "$n" | tr 'A-Z' 'a-z')"
+	if [ "$eyt" = 1 ]; then echo youtube; return 0; fi
+	if [ "$edc" = 1 ] || printf '%s' "$l7" | grep -qw discord || printf '%s' "$nm" | grep -q discord; then echo discord; return 0; fi
+	if printf '%s' "$nm" | grep -q game; then echo games; return 0; fi
+	if printf '%s' "$l7" | grep -qw dns || printf '%s' "$nm" | grep -q '^doh'; then echo service; return 0; fi
+	echo general
+}
+
+case "$MODE" in
+	youtube) TARGET=youtube ;;
+	discord) TARGET=discord ;;
+	*) TARGET=general ;;
+esac
+: > "$Z/candidates"
+SKIP=0
+SKIP_UDP=0
+while IFS= read -r name; do
+	[ -n "$name" ] || continue
+	c="$(_z2t_classify "$name")"
+	if [ "$c" = "$TARGET" ]; then
+		printf '%s\n' "$name" >> "$Z/candidates"
+	else
+		SKIP=$((SKIP + 1))
+		[ "$c" = "udp" ] && SKIP_UDP=$((SKIP_UDP + 1))
+	fi
+done < "$Z/cand.raw"
+rm -f "$Z/cand.raw"
 TOTAL="$(grep -c . "$Z/candidates" 2>/dev/null | tr -d ' ')"; [ -n "$TOTAL" ] || TOTAL=0
 if [ "$TOTAL" = 0 ]; then
-	log "!! нет стратегий для теста"
+	log "!! в категории «$TARGET» нет подходящих стратегий для теста"
 	restore_cfg
 	finish 2
 	exit 0
 fi
 case "$MODE" in
-	all) log "==> Режим: все сайты";;
-	youtube) log "==> Режим: YouTube";;
-	custom) log "==> Режим: свои сайты";;
+	all) log "==> Режим: все сайты · категория стратегий: общие (v/V/Default/…)" ;;
+	youtube) log "==> Режим: YouTube · категория стратегий: YouTube (Yt/Yv/YT_*/youtube)" ;;
+	discord) log "==> Режим: Discord · категория стратегий: Discord" ;;
+	custom) log "==> Режим: свои сайты · категория стратегий: общие (v/V/Default/…)" ;;
 esac
-log "==> Кандидатов: $TOTAL$( [ "$SCOPE" = on ] && echo ' (только включённые)' )"
+log "==> Кандидатов: $TOTAL$( [ "$SCOPE" = on ] && echo ' (только включённые)' )$( [ "$SKIP" -gt 0 ] && echo ", пропущено других: $SKIP (из них UDP/QUIC: $SKIP_UDP)" )"
 
 # выключаем все стратегии перед перебором
 for n in $(get_strategies); do
