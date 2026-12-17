@@ -172,6 +172,24 @@ ssh root@192.168.1.1 'sh /tmp/z2f/install.sh && rm -rf /tmp/z2f'
 запустите `install.sh` ещё раз. Само приложение WRT Remote от этого не зависит:
 если патч панели не установлен, экран приложения продолжает работать.
 
+## Zapret2 после перезагрузки роутера (PPPoE): фикс
+
+Если после перезагрузки Zapret2 «запущен», но обход не работает — причина в том,
+что `/etc/init.d/zapret2` стартует через 5 с после boot, когда PPPoE/WAN ещё не
+поднят: nft-сет `wanif` остаётся пустым и правила `oifname @wanif` не срабатывают.
+Фикс (идемпотентно):
+
+```sh
+scp router/zapret2-bootfix/install.sh root@192.168.1.1:/tmp/
+ssh root@192.168.1.1 'sh /tmp/install.sh && rm -f /tmp/install.sh'
+```
+
+Скрипт добавляет в init-скрипт команду `reload_ifsets`, заставляет `boot()` ждать
+появления default route (до 180 с), ставит hotplug `/etc/hotplug.d/iface/90-zapret2`
+(обновляет `wanif`/`lanif` при ifup/ifdown WAN) и сразу применяет `reload_ifsets`.
+Оригинал init-скрипта сохраняется в `/root/wrt-z2f-backup/`. После обновления
+пакета zapret2 скрипт нужно запустить снова.
+
 ## Сборка
 
 1. Android Studio (Ladybug или новее), JDK 17.
