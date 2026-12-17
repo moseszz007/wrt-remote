@@ -16,7 +16,7 @@ BK=/root/wrt-z2f-backup
 for f in "$BE" "$MOD" "$RPCD" "$ACL" "$JS"; do
 	[ -f "$f" ] || { echo "!! нет файла $f — Zapret Manager не установлен?"; exit 1; }
 done
-for f in z2f-mod.sh z2f-rpc.js z2f-card.js z2t-mod.sh z2t-rpc.js z2t-card.js z2t-worker.sh; do
+for f in z2f-mod.sh z2f-rpc.js z2f-card.js z2t-mod.sh z2t-rpc.js z2t-card.js z2t-worker.sh z2-bootfix.sh; do
 	[ -f "$SRC/$f" ] || { echo "!! нет файла $SRC/$f"; exit 1; }
 done
 
@@ -36,6 +36,27 @@ fi
 cat "$SRC/z2f-mod.sh" >> "$MOD" || ERR=1
 cat "$SRC/z2t-mod.sh" >> "$MOD" || ERR=1
 echo "· mod/zapret.sh: функции z2f/z2t обновлены"
+
+# 1b. Автофикс запуска Zapret2 после установки/обновления через Zapret Manager:
+#     после _do_install_zapret2_core вызываем z2-bootfix.sh (ждёт WAN в boot,
+#     reload_ifsets, hotplug), иначе после ребута wanif пуст и обход не работает.
+cp -f "$SRC/z2-bootfix.sh" /opt/zapret-manager-luci/z2-bootfix.sh || ERR=1
+chmod 755 /opt/zapret-manager-luci/z2-bootfix.sh 2>/dev/null
+if ! grep -q "z2-bootfix.sh" "$MOD"; then
+	awk '
+		/^[ \t]*_do_install_zapret2_core; rc=\$\?[ \t]*$/ && !d {
+			print
+			print "\t[ -f /opt/zapret-manager-luci/z2-bootfix.sh ] && sh /opt/zapret-manager-luci/z2-bootfix.sh >/dev/null 2>&1"
+			d = 1
+			next
+		}
+		{ print }
+	' "$MOD" > "$T" && mv "$T" "$MOD" || ERR=1
+	echo "· mod/zapret.sh: автофикс запуска Zapret2 после установки подключён"
+else
+	echo "· mod/zapret.sh: автофикс запуска Zapret2 уже подключён"
+fi
+[ -f /etc/init.d/zapret2 ] && sh /opt/zapret-manager-luci/z2-bootfix.sh >/dev/null 2>&1 || true
 
 # 2. backend.sh: обёртки _zmL и case в _zm_run_cmd
 if ! grep -q "z2f_status() { _zmL zapret" "$BE"; then
@@ -341,6 +362,8 @@ grep -q "z2t_status() { _zmL zapret" "$BE" || { echo "!! нет z2t-обёрто
 grep -q "z2t_start)" "$RPCD" || { echo "!! нет z2t-диспетчера в rpcd"; fail=1; }
 grep -q '"z2t_apply"' "$ACL" || { echo "!! нет z2t ACL"; fail=1; }
 [ -x /opt/zapret-manager-luci/z2t-worker.sh ] || { echo "!! нет z2t-worker.sh"; fail=1; }
+grep -q "z2-bootfix.sh" "$MOD" || { echo "!! нет автофикса запуска Zapret2 в mod/zapret.sh"; fail=1; }
+[ -x /opt/zapret-manager-luci/z2-bootfix.sh ] || { echo "!! нет z2-bootfix.sh"; fail=1; }
 [ "$ERR" = 0 ] || fail=1
 if [ "$fail" != 0 ]; then
 	echo "!! установка завершилась с ошибкой (оригиналы: *.wrt-z2f.bak)"

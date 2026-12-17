@@ -187,8 +187,15 @@ ssh root@192.168.1.1 'sh /tmp/install.sh && rm -f /tmp/install.sh'
 Скрипт добавляет в init-скрипт команду `reload_ifsets`, заставляет `boot()` ждать
 появления default route (до 180 с), ставит hotplug `/etc/hotplug.d/iface/90-zapret2`
 (обновляет `wanif`/`lanif` при ifup/ifdown WAN) и сразу применяет `reload_ifsets`.
-Оригинал init-скрипта сохраняется в `/root/wrt-z2f-backup/`. После обновления
-пакета zapret2 скрипт нужно запустить снова.
+Оригинал init-скрипта сохраняется в `/root/wrt-z2f-backup/`.
+
+При установке через патч `router/zapret-manager/install.sh` (карточки Zapret2)
+фикс применяется автоматически: скрипт ставится в
+`/opt/zapret-manager-luci/z2-bootfix.sh`, а `do_install_zapret2` в
+`mod/zapret.sh` вызывает его после установки/обновления Zapret2 из Zapret
+Manager. Если обновить пакет самого Zapret Manager (его `mod/zapret.sh`
+перезапишется) — снова запустите `router/zapret-manager/install.sh` (или
+`koka/apply.sh`).
 
 ## Сборка
 
