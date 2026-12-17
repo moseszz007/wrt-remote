@@ -34,8 +34,8 @@ android {
 		applicationId = "io.github.moseszz007.wrtremote"
 		minSdk = 26
 		targetSdk = 35
-		versionCode = 30
-		versionName = "0.24.0"
+		versionCode = 31
+		versionName = "0.25.0"
 
 		resourceConfigurations += listOf("ru", "en")
 	}

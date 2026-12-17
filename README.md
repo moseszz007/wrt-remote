@@ -2,7 +2,7 @@
 
 [![android](https://github.com/moseszz007/wrt-remote/actions/workflows/android.yml/badge.svg)](https://github.com/moseszz007/wrt-remote/actions/workflows/android.yml)
 
-**Скачать APK:** [WRT-Remote-0.24.0.apk](https://github.com/moseszz007/wrt-remote/releases/download/v0.24.0/WRT-Remote-0.24.0.apk)
+**Скачать APK:** [WRT-Remote-0.25.0.apk](https://github.com/moseszz007/wrt-remote/releases/download/v0.25.0/WRT-Remote-0.25.0.apk)
 
 Android-клиент для OpenWrt / LuCI в стиле темы **Koka**. Гибрид: нативные экраны
 на Jetpack Compose для ежедневных задач + WebView с LuCI для редких настроек.

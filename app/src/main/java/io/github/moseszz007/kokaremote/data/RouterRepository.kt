@@ -2712,6 +2712,128 @@ class RouterRepository(
 		}
 	}
 
+	internal fun parseZapret2TestState(obj: JsonObject): Zapret2TestState {
+		val results = (obj["results"] as? JsonArray)
+			?.mapNotNull { el ->
+				val o = el as? JsonObject ?: return@mapNotNull null
+				val name = o.str("name")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+				Zapret2TestResult(
+					name = name,
+					ok = o["ok"]?.jsonPrimitive?.intOrNull ?: 0,
+					total = o["total"]?.jsonPrimitive?.intOrNull ?: 0
+				)
+			}
+			?: emptyList()
+		return Zapret2TestState(
+			available = obj.bool("available") == true,
+			running = obj.bool("running") == true,
+			done = obj.bool("done") == true,
+			rc = obj["rc"]?.jsonPrimitive?.intOrNull,
+			mode = obj.str("mode").orEmpty(),
+			scope = obj.str("scope").orEmpty(),
+			index = obj["index"]?.jsonPrimitive?.intOrNull ?: 0,
+			total = obj["total"]?.jsonPrimitive?.intOrNull ?: 0,
+			current = obj.str("current").orEmpty(),
+			results = results,
+			log = obj.str("log").orEmpty(),
+			error = obj.str("error")?.takeIf { it.isNotBlank() }
+		)
+	}
+
+	private suspend fun z2tCall(
+		profile: RouterProfile,
+		method: String,
+		args: JsonObject = JsonObject(emptyMap())
+	): JsonObject {
+		val obj = try {
+			client(profile).ubus("zapret-manager", method, args).jsonObject
+		} catch (e: SessionExpiredException) {
+			throw e
+		} catch (e: Exception) {
+			throw IllegalStateException(
+				"Тест стратегий Zapret2 не установлен на роутере — запустите install.sh из router/zapret-manager",
+				e
+			)
+		}
+		val err = obj.str("error")?.takeIf { it.isNotBlank() }
+		if (err != null) throw IllegalStateException(err)
+		return obj
+	}
+
+	suspend fun zapret2TestStatus(profile: RouterProfile): Zapret2TestState {
+		return try {
+			parseZapret2TestState(z2tCall(profile, "z2t_status"))
+		} catch (e: SessionExpiredException) {
+			throw e
+		} catch (e: IllegalStateException) {
+			Zapret2TestState(
+				available = false,
+				running = false,
+				done = false,
+				rc = null,
+				mode = "",
+				scope = "",
+				index = 0,
+				total = 0,
+				current = "",
+				results = emptyList(),
+				log = "",
+				error = e.message
+			)
+		}
+	}
+
+	suspend fun zapret2TestStart(
+		profile: RouterProfile,
+		mode: String,
+		scope: String,
+		domains: List<String>
+	) {
+		val normalizedMode = mode.trim().lowercase()
+		val normalizedScope = scope.trim().lowercase()
+		require(normalizedMode in setOf("all", "youtube", "custom", "current")) {
+			"неизвестный режим теста: $mode"
+		}
+		require(normalizedScope in setOf("all", "on")) {
+			"неизвестный scope теста: $scope"
+		}
+		val joined = domains
+			.map { it.trim().lowercase() }
+			.filter { it.isNotEmpty() }
+			.joinToString(" ")
+		z2tCall(
+			profile,
+			"z2t_start",
+			buildJsonObject {
+				put("mode", normalizedMode)
+				put("scope", normalizedScope)
+				put("domains", joined)
+			}
+		)
+	}
+
+	suspend fun zapret2TestStop(profile: RouterProfile) {
+		z2tCall(profile, "z2t_stop")
+	}
+
+	suspend fun zapret2TestApply(profile: RouterProfile, name: String, exclusive: Boolean): String {
+		val clean = name.trim()
+		require(clean.isNotEmpty()) { "не указано имя стратегии" }
+		z2tCall(
+			profile,
+			"z2t_apply",
+			buildJsonObject {
+				put("name", clean)
+				put("exclusive", if (exclusive) "1" else "0")
+			}
+		)
+		return clean
+	}
+
+	suspend fun zapret2TestClear(profile: RouterProfile) {
+		z2tCall(profile, "z2t_clear")
+	}
+
 	suspend fun backup(profile: RouterProfile): ByteArray {
 		val c = client(profile)
 		val result = c.exec("sysupgrade", "-b", "/tmp/koka-backup.tar.gz")

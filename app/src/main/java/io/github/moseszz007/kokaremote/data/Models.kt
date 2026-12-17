@@ -654,6 +654,23 @@ data class Zapret2FinderState(
 	val error: String?
 )
 
+data class Zapret2TestResult(val name: String, val ok: Int, val total: Int)
+
+data class Zapret2TestState(
+	val available: Boolean,
+	val running: Boolean,
+	val done: Boolean,
+	val rc: Int?,
+	val mode: String,
+	val scope: String,
+	val index: Int,
+	val total: Int,
+	val current: String,
+	val results: List<Zapret2TestResult>,
+	val log: String,
+	val error: String?
+)
+
 const val ZAPRET_NFQWS_ID = "__nfqws"
 
 data class ExecResult(

@@ -107,6 +107,7 @@ fun MainShell(
 	var showZapretMonitor by remember { mutableStateOf(false) }
 	var showZapretSteer by remember { mutableStateOf(false) }
 	var showZapret2Finder by remember { mutableStateOf(false) }
+	var showZapret2Test by remember { mutableStateOf(false) }
 	var showDnsProxy by remember { mutableStateOf(false) }
 	var askLogin by remember { mutableStateOf(vm.needsLogin()) }
 
@@ -215,6 +216,11 @@ fun MainShell(
 
 	if (showZapret2Finder) {
 		Zapret2FinderScreen(vm = vm, onBack = { showZapret2Finder = false })
+		return
+	}
+
+	if (showZapret2Test) {
+		Zapret2TestScreen(vm = vm, onBack = { showZapret2Test = false })
 		return
 	}
 
@@ -359,6 +365,7 @@ fun MainShell(
 					onLogs = { showLogs = true },
 					onZapret = { showZapret = true },
 					onZapret2Finder = { showZapret2Finder = true },
+					onZapret2Test = { showZapret2Test = true },
 					onDnsProxy = { showDnsProxy = true },
 					onSettings = { showSettings = true },
 					onSwitch = onSwitch,
@@ -423,6 +430,7 @@ private fun MoreScreen(
 	onLogs: () -> Unit,
 	onZapret: () -> Unit,
 	onZapret2Finder: () -> Unit,
+	onZapret2Test: () -> Unit,
 	onDnsProxy: () -> Unit,
 	onSettings: () -> Unit,
 	onSwitch: () -> Unit,
@@ -441,6 +449,7 @@ private fun MoreScreen(
 		MoreRow("Все настройки LuCI", "Полный интерфейс LuCI в теме Koka", Icons.Outlined.Language, onWeb)
 		MoreRow("Zapret Manager", "Запуск, стратегии и системные поправки", Icons.Outlined.Bolt, onZapret)
 		MoreRow("Подбор стратегий Zapret2", "Автопоиск обхода через zapret2-finder", Icons.Outlined.Explore, onZapret2Finder)
+		MoreRow("Тест стратегий Zapret2", "Перебор стратегий: все сайты, YouTube, свои", Icons.Outlined.Rule, onZapret2Test)
 		MoreRow("DNSProxy", "DNS over HTTPS, upstream и кэш", Icons.Outlined.Dns, onDnsProxy)
 		MoreRow("Диагностика", "Wi-Fi, задержка, WAN и параметры системы", Icons.Outlined.NetworkCheck, onDiagnostics)
 		MoreRow("DHCP и резервы", "Аренды и закрепление IP за MAC", Icons.Outlined.Devices, onDhcp)

@@ -54,6 +54,7 @@ import io.github.moseszz007.kokaremote.data.SteerDiagnostics
 import io.github.moseszz007.kokaremote.data.Zapret2FinderRequest
 import io.github.moseszz007.kokaremote.data.Zapret2FinderResult
 import io.github.moseszz007.kokaremote.data.Zapret2FinderState
+import io.github.moseszz007.kokaremote.data.Zapret2TestState
 import io.github.moseszz007.kokaremote.data.ZapretSteerState
 import io.github.moseszz007.kokaremote.data.ZapretTelegramState
 import io.github.moseszz007.kokaremote.data.ZapretTestStatus
@@ -134,6 +135,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 	val steerExtraBusy = MutableStateFlow(false)
 	val z2Finder = MutableStateFlow<Zapret2FinderState?>(null)
 	val z2FinderBusy = MutableStateFlow(false)
+	val z2Test = MutableStateFlow<Zapret2TestState?>(null)
+	val z2TestBusy = MutableStateFlow(false)
 	val dnsProxy = MutableStateFlow<DnsProxyConfig?>(null)
 	val dnsProxyBusy = MutableStateFlow(false)
 	val interfaceConfig = MutableStateFlow<IfaceConfig?>(null)
@@ -206,6 +209,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		steerDevices.value = UiState.Idle
 		z2Finder.value = null
 		z2FinderBusy.value = false
+		z2Test.value = null
+		z2TestBusy.value = false
 		dnsProxy.value = null
 		interfaceConfig.value = null
 		wifi.value = UiState.Idle
@@ -288,6 +293,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		steerDevices.value = UiState.Idle
 		z2Finder.value = null
 		z2FinderBusy.value = false
+		z2Test.value = null
+		z2TestBusy.value = false
 		dnsProxy.value = null
 		interfaceConfig.value = null
 		wifi.value = UiState.Idle
@@ -350,6 +357,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 		steerDevices.value = UiState.Idle
 		z2Finder.value = null
 		z2FinderBusy.value = false
+		z2Test.value = null
+		z2TestBusy.value = false
 		dnsProxy.value = null
 		interfaceConfig.value = null
 		wifi.value = UiState.Idle
@@ -1144,6 +1153,81 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 				handleError(e)
 			} finally {
 				z2FinderBusy.value = false
+			}
+		}
+	}
+
+	fun refreshZapret2Test() {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			try {
+				z2Test.value = repo.zapret2TestStatus(profile)
+			} catch (_: Exception) {
+				// Фоновое обновление: ошибки не показываем (состояние само содержит error)
+			}
+		}
+	}
+
+	fun startZapret2Test(mode: String, scope: String, domains: List<String>) {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			z2TestBusy.value = true
+			try {
+				repo.zapret2TestStart(profile, mode, scope, domains)
+				messages.emit("Тест стратегий запущен")
+				refreshZapret2Test()
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				z2TestBusy.value = false
+			}
+		}
+	}
+
+	fun stopZapret2Test() {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			z2TestBusy.value = true
+			try {
+				repo.zapret2TestStop(profile)
+				messages.emit("Тест остановлен")
+				refreshZapret2Test()
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				z2TestBusy.value = false
+			}
+		}
+	}
+
+	fun applyZapret2Test(name: String, exclusive: Boolean) {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			z2TestBusy.value = true
+			try {
+				repo.zapret2TestApply(profile, name, exclusive)
+				messages.emit("Стратегия «$name» применена")
+				refreshZapret2Test()
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				z2TestBusy.value = false
+			}
+		}
+	}
+
+	fun clearZapret2Test() {
+		val profile = activeProfile() ?: return
+		viewModelScope.launch {
+			z2TestBusy.value = true
+			try {
+				repo.zapret2TestClear(profile)
+				messages.emit("Результаты очищены")
+				refreshZapret2Test()
+			} catch (e: Exception) {
+				handleError(e)
+			} finally {
+				z2TestBusy.value = false
 			}
 		}
 	}
