@@ -246,9 +246,9 @@ fun Zapret2TestScreen(vm: MainViewModel, onBack: () -> Unit) {
 	val pending = pendingApplyName
 	if (pending != null) {
 		val confirmText = if (exclusive) {
-			"Стратегия «$pending» будет включена, а остальные стратегии будут отключены. Zapret2 перезапустится."
+			"Стратегия «$pending» будет включена вместо других стратегий этой же категории (общие / YouTube / Discord). Стратегии других категорий и UDP/QUIC не трогаются. Zapret2 перезапустится."
 		} else {
-			"Стратегия «$pending» будет включена. Zapret2 перезапустится."
+			"Стратегия «$pending» будет включена дополнительно к текущим. Zapret2 перезапустится."
 		}
 		ConfirmDialog(
 			title = "Применить стратегию «$pending»?",
@@ -340,7 +340,7 @@ private fun ParamsCard(
 		Spacer(Modifier.height(8.dp))
 		Row(verticalAlignment = Alignment.CenterVertically) {
 			Column(modifier = Modifier.weight(1f)) {
-				Text("Отключить остальные стратегии при применении", style = MaterialTheme.typography.bodyMedium)
+				Text("Менять только стратегии этой же категории (остальные категории не трогать)", style = MaterialTheme.typography.bodyMedium)
 			}
 			Spacer(Modifier.width(8.dp))
 			KokaSwitch(checked = exclusive, onCheckedChange = onExclusive, enabled = controlsEnabled)

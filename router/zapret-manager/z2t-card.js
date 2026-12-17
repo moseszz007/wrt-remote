@@ -30,7 +30,7 @@
 					domains
 				]),
 				E('label', { 'style': 'display:flex;gap:8px;align-items:center;margin:6px 0;cursor:pointer' }, [ cbScope, E('span', {}, 'Только включённые сейчас стратегии (быстрее)') ]),
-				E('label', { 'style': 'display:flex;gap:8px;align-items:center;margin:6px 0;cursor:pointer' }, [ cbExcl, E('span', {}, 'При применении отключить остальные стратегии') ]),
+				E('label', { 'style': 'display:flex;gap:8px;align-items:center;margin:6px 0;cursor:pointer' }, [ cbExcl, E('span', {}, 'При применении менять только стратегии этой же категории (остальные категории не трогать)') ]),
 				E('div', { 'class': 'zm-actions' }, [ startB, stopB, refB, clrB ]),
 				msg, pre, resBox
 			]);
@@ -126,7 +126,10 @@
 			}
 			function doApply(name) {
 				if (busy) return;
-				zm.ask((exclusive ? 'Отключить остальные стратегии и включить' : 'Включить') + ' стратегию «' + labelOf(name) + '» и перезапустить Zapret2?').then(function(ok) {
+				var q = exclusive
+					? 'Включить «' + labelOf(name) + '» вместо других стратегий этой же категории (стратегии других категорий и UDP/QUIC не трогаются) и перезапустить Zapret2?'
+					: 'Включить «' + labelOf(name) + '» дополнительно к текущим стратегиям и перезапустить Zapret2?';
+				zm.ask(q).then(function(ok) {
 					if (!ok) return;
 					busy = true; sync();
 					z2tApply(name, exclusive ? '1' : '0').then(function(res) {

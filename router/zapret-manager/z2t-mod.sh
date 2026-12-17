@@ -122,15 +122,46 @@ z2t_stop() {
 	echo '{"ok":true}'
 }
 
+# Категория стратегии по её реальным фильтрам в UCI (так же, как в z2t-worker.sh):
+#   youtube — hostlist list_hosts_youtube; discord — hostlist/l7/имя discord;
+#   games — имя game*; service — DoH/DNS; udp — только UDP/QUIC;
+#   general — общие (v*, V_circular, alt*, Default_*, MAIN_TLS_v1, Routerich_*, default)
+_z2t_classify() {
+	local n="$1" proto hl h l7 nm eyt=0 edc=0
+	proto="$(uci -q get "zapret2.$n.protocol" 2>/dev/null)"
+	[ -n "$proto" ] || proto="tcp"
+	case " $proto " in *" tcp "*) ;; *) echo udp; return 0 ;; esac
+	hl="$(uci -q get "zapret2.$n.hostlist" 2>/dev/null)"
+	for h in $hl; do
+		[ -n "$(uci -q get "zapret2.$h.path" 2>/dev/null)" ] || continue
+		case "$h" in
+			list_hosts_youtube) eyt=1 ;;
+			list_hosts_discord) edc=1 ;;
+		esac
+	done
+	l7="$(uci -q get "zapret2.$n.filter_l7" 2>/dev/null | tr 'A-Z' 'a-z')"
+	nm="$(printf '%s' "$n" | tr 'A-Z' 'a-z')"
+	if [ "$eyt" = 1 ]; then echo youtube; return 0; fi
+	if [ "$edc" = 1 ] || printf '%s' "$l7" | grep -qw discord || printf '%s' "$nm" | grep -q discord; then echo discord; return 0; fi
+	if printf '%s' "$nm" | grep -q game; then echo games; return 0; fi
+	if printf '%s' "$l7" | grep -qw dns || printf '%s' "$nm" | grep -q '^doh'; then echo service; return 0; fi
+	echo general
+}
+
 z2t_apply() {
-	local name="$1" excl="$2" n en
+	local name="$1" excl="$2" n en cat c
 	[ -f "$Z2T_CONF" ] || { echo '{"error":"Zapret2 не установлен — нет /etc/config/zapret2"}'; return 1; }
 	_z2t_run && { echo '{"error":"идёт тест стратегий — дождитесь окончания"}'; return 1; }
 	case "$name" in ''|*[!A-Za-z0-9_.-]*) echo '{"error":"неверное имя стратегии"}'; return 1 ;; esac
 	uci -q show zapret2 2>/dev/null | grep -qx "zapret2.$name=strategy" || { echo '{"error":"стратегия не найдена в конфиге Zapret2"}'; return 1; }
+	cat="$(_z2t_classify "$name")"
 	if [ "$excl" = "1" ]; then
+		# Меняем только стратегии той же категории (general/youtube/discord/…);
+		# другие категории и UDP/QUIC-стратегии не трогаем.
 		for n in $(uci -q show zapret2 2>/dev/null | sed -n 's/^zapret2\.\([^.=]*\)=strategy$/\1/p'); do
 			[ "$n" = "$name" ] && continue
+			c="$(_z2t_classify "$n")"
+			[ "$c" = "$cat" ] || continue
 			[ "$(uci -q get "zapret2.$n.enabled" 2>/dev/null)" = "0" ] && continue
 			uci -q set "zapret2.$n.enabled=0" 2>/dev/null
 		done
@@ -138,7 +169,7 @@ z2t_apply() {
 	uci -q set "zapret2.$name.enabled=1" || { echo '{"error":"не удалось включить стратегию"}'; return 1; }
 	uci commit zapret2 || { echo '{"error":"не удалось сохранить конфиг Zapret2"}'; return 1; }
 	[ -f "$Z2T_INIT" ] && "$Z2T_INIT" restart >/dev/null 2>&1 </dev/null
-	printf '{"ok":true,"section":"%s"}\n' "$(esc "$name")"
+	printf '{"ok":true,"section":"%s","category":"%s"}\n' "$(esc "$name")" "$(esc "$cat")"
 }
 
 z2t_clear() {
