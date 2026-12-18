@@ -237,23 +237,29 @@ if ! grep -q '"z2t_status"' "$ACL"; then
 fi
 
 # 5. JS: zapret2.js
-# 5.0. объявить зависимость rpc (нужна для z2f-* rpc.declare)
-if ! grep -q "'require rpc';" "$JS"; then
+# 5.0. require rpc: ровно одна строка сразу после require zapret-manager.common
+#      и обязательно выше rpc.declare. Если вставить её после объявлений,
+#      LuCI падает: ReferenceError: rpc is not defined.
+awk '
+	$0 == "'\''require rpc'\'';" { next }
+	{ print }
+	/require zapret-manager\.common as zm/ && !d {
+		print "'\''require rpc'\'';"
+		d = 1
+	}
+' "$JS" > "$T"
+if ! cmp -s "$T" "$JS"; then
 	backup "$JS"
-	awk '
-		{ print }
-		/require zapret-manager\.common as zm/ && !d {
-			print "'\''require rpc'\'';"
-			d = 1
-		}
-	' "$JS" > "$T" && mv "$T" "$JS" || ERR=1
-	echo "· zapret2.js: require rpc добавлен"
+	mv "$T" "$JS" || ERR=1
+	echo "· zapret2.js: require rpc выставлен перед rpc.declare"
+else
+	rm -f "$T"
 fi
 # 5a. rpc-объявления после require
 if ! grep -q "var z2fStatus = rpc.declare" "$JS"; then
 	backup "$JS"
 	awk -v F="$SRC/z2f-rpc.js" '
-		/require zapret-manager\.common as zm/ && !d {
+		/^'\''require rpc'\'';$/ && !d {
 			print
 			while ((getline l < F) > 0) print l
 			close(F)
@@ -357,6 +363,11 @@ grep -q "z2f_start)" "$RPCD" || { echo "!! нет диспетчера в rpcd";
 grep -q '"z2f_apply"' "$ACL" || { echo "!! нет ACL"; fail=1; }
 grep -q "z2FinderCard" "$JS" || { echo "!! нет карточки в zapret2.js"; fail=1; }
 grep -q "view\.z2TestCard" "$JS" || { echo "!! нет карточки теста в zapret2.js"; fail=1; }
+req_l="$(grep -n "^'require rpc';$" "$JS" 2>/dev/null | head -n 1 | cut -d: -f1)"
+decl_l="$(grep -n "rpc\.declare" "$JS" 2>/dev/null | head -n 1 | cut -d: -f1)"
+if [ -z "$req_l" ] || [ -z "$decl_l" ] || [ "$req_l" -ge "$decl_l" ]; then
+	echo "!! в zapret2.js require rpc не выше rpc.declare (строка ${req_l:-?} против ${decl_l:-?}) — LuCI упадёт с rpc is not defined"; fail=1
+fi
 grep -q "z2t_status" "$MOD" || { echo "!! нет z2t-функций в mod/zapret.sh"; fail=1; }
 grep -q "z2t_status() { _zmL zapret" "$BE" || { echo "!! нет z2t-обёрток в backend.sh"; fail=1; }
 grep -q "z2t_start)" "$RPCD" || { echo "!! нет z2t-диспетчера в rpcd"; fail=1; }
